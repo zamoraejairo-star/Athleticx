@@ -108,20 +108,26 @@ function draw() {
     <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["pedidos", "Mis pedidos" + (pend ? " (" + pend + ")" : "")], ["eventos", "Eventos" + ((D.eventos || []).filter(e => e.kind === "rsvp" && !e.mia).length ? " •" : "")], ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
     <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
 }
+let selDay = "";
 function agendaHtml() {
-  const A = (D.agenda || []).filter(a => !a.cerrada), cfg = D.config, m = D.miembro;
+  const cfg = D.config, m = D.miembro;
   if (!cfg.activo) return '<div class="card mu">Las reservas en línea están cerradas por ahora. Escríbenos por WhatsApp.</div>';
   const sinPlan = !m.activo && !(m.start && m.expiry && m.start > D.hoy && !(m.suspended && typeof m.suspended === "object"));
   const aviso = sinPlan ? `<div class="card" style="border-color:var(--warn)"><b>No tienes un plan activo.</b><p class="mu" style="margin:6px 0 10px">Para reservar necesitas un plan vigente. Puedes solicitar la renovación y nosotros la tramitamos.</p><button class="s" data-t="pedidos">Solicitar renovación</button></div>` : "";
-  let h = `<p class="mu">Reserva hasta ${cfg.anticipacion || 12} h antes de la clase (máx. ${cfg.maxDia || 2} por día). Puedes cancelar hasta ${cfg.cancelHoras} h antes.${m.sesiones && m.sesiones.incl != null ? ` Te quedan <b>${m.sesiones.restantes}</b> de ${m.sesiones.incl} sesiones de tu plan.` : ""}${cfg.mensaje ? " " + esc(cfg.mensaje) : ""}</p>`, last = "";
-  if (!A.length) return aviso + h + '<div class="card mu">No hay clases disponibles en estos días.</div>';
-  A.forEach(a => {
-    if (a.fecha !== last) { last = a.fecha; const d = parse(a.fecha), hoy = a.fecha === D.hoy; h += `<div class="day">${hoy ? "Hoy · " : ""}${DIAS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}</div>`; }
-    const lib = Math.max(0, a.cupo - a.reservados), full = lib === 0 && !a.mia, covered = m.start && m.expiry && a.fecha >= m.start && a.fecha <= m.expiry && !(m.suspended && typeof m.suspended === "object");
-    h += `<div class="slot ${a.mia ? "mine" : ""}"><div><span class="t">${fmtT(a.hora)}</span><small>${a.mia ? "✓ Reservaste · " : ""}${full ? "Clase llena" : lib + (lib === 1 ? " cupo libre" : " cupos libres")}</small></div>
-      ${a.mia ? (a.limite ? '<span class="chip">Reservada</span>' : `<button class="s r" data-c="${a.fecha}|${a.hora}">Cancelar</button>`) : a.limite ? '<span class="chip">Cerrada</span>' : full ? '<span class="chip">Llena</span>' : !covered ? '<span class="chip warn">Sin plan</span>' : `<button class="s" data-r="${a.fecha}|${a.hora}">Reservar</button>`}</div>`;
+  const intro = `<p class="mu">Elige el día y reserva tu clase. Puedes reservar y cancelar hasta ${cfg.anticipacion || 12} h antes (máx. ${cfg.maxDia || 2} por día).${m.sesiones && m.sesiones.incl != null ? ` Te quedan <b>${m.sesiones.restantes}</b> de ${m.sesiones.incl} sesiones de tu plan.` : ""}${cfg.mensaje ? " " + esc(cfg.mensaje) : ""}</p>`;
+  const A = (D.agenda || []).filter(a => !a.cerrada && (a.mia || !a.limite));
+  const days = [...new Set(A.map(a => a.fecha))];
+  if (!days.length) return aviso + intro + '<div class="card mu">No hay clases disponibles para reservar en estos días.</div>';
+  if (!days.includes(selDay)) selDay = days[0];
+  const chips = `<div class="tabs" style="margin:6px -16px 10px">${days.map(f => { const d = parse(f), mine = A.some(a => a.fecha === f && a.mia); return `<button data-day="${f}" aria-pressed="${f === selDay}" style="text-align:center;line-height:1.2"><small style="display:block;font-size:12px;text-transform:capitalize">${f === D.hoy ? "Hoy" : DIAS[d.getDay()].slice(0, 3)}</small><b style="font-size:18px">${d.getDate()}</b><small style="display:block;font-size:11px">${MES[d.getMonth()]}${mine ? " ✓" : ""}</small></button>`; }).join("")}</div>`;
+  const d0 = parse(selDay);
+  let h = `<div class="day">${DIAS[d0.getDay()]} ${d0.getDate()} ${MES[d0.getMonth()]}</div>`;
+  A.filter(a => a.fecha === selDay).forEach(a => {
+    const full = a.reservados >= a.cupo && !a.mia, covered = m.start && m.expiry && a.fecha >= m.start && a.fecha <= m.expiry && !(m.suspended && typeof m.suspended === "object");
+    h += `<div class="slot ${a.mia ? "mine" : ""}"><div><span class="t">${fmtT(a.hora)}</span><small>${a.mia ? "✓ Reservaste · " : ""}${esc(a.nombre || "Clase")}</small></div>
+      ${a.mia ? (a.limite ? '<span class="chip">Reservada</span>' : `<button class="s r" data-c="${a.fecha}|${a.hora}">Cancelar</button>`) : full ? '<span class="chip">No disponible</span>' : !covered ? '<span class="chip warn">Sin plan</span>' : `<button class="s" data-r="${a.fecha}|${a.hora}">Reservar</button>`}</div>`;
   });
-  return aviso + h;
+  return aviso + intro + chips + h;
 }
 const BREB = () => (D.config && D.config.breb) || "3502603341";
 const stPay = (t, p) => p >= t ? ["Pagado", "ok"] : p > 0 ? ["Pago parcial", "warn"] : ["Pendiente de pago", "bad"];
@@ -163,6 +169,7 @@ function cuentaHtml(m, planDue) {
     ${(m.history || []).length ? `<h2>Planes anteriores</h2><div class="card">${[...m.history].reverse().map(x => `<div class="row"><span>${esc(x.planName)}<small>${fmtD(x.start)} → ${fmtD(x.expiry)}</small></span><b>${money(x.price || 0)}</b></div>`).join("")}</div>` : ""}`;
 }
 app.addEventListener("click", async e => {
+  const dy = e.target.closest("[data-day]"); if (dy) { selDay = dy.dataset.day; draw(); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Llave copiada"); } catch (x) { toast("Llave: " + cp.dataset.copy); } return; }
   const qb = e.target.closest("[data-q]"); if (qb) { const [id, d] = qb.dataset.q.split("|"); cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + Number(d))); if (!cart[id]) delete cart[id]; draw(); return; }
   const sp = e.target.closest("[data-sp]"); if (sp) { sp.disabled = true; const x = await call("portal_solicitar", { p_tipo: "plan", p_plan: sp.dataset.sp, p_items: null, p_nota: "" }); if (x.error) toast(ERR[x.error] || "No se pudo enviar. Intenta de nuevo."); else { lastSent = x; toast("Solicitud enviada. Queda pendiente de trámite."); } await load(true); window.scrollTo(0, 0); return; }
