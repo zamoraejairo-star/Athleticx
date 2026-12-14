@@ -33,6 +33,8 @@ input{width:100%;padding:14px;border-radius:12px;border:1px solid #34343a;backgr
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="logo.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 "use strict";
 const C = window.AX_CONFIG || {}, $ = s => document.querySelector(s), app = $("#app");
@@ -96,6 +98,7 @@ function draw() {
       <div class="card"><div class="row"><span>${due > 0 ? "Saldo pendiente" : "Estás al día"}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : "✓"}</b></div>
         ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div><a class="btn s" style="margin-top:10px" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + " " + (m.apellido || "") + ". Quiero ponerme al día con mi saldo de " + money(due) + ".")}">Escribir por WhatsApp</a>` : ""}</div>
       ${packs.length ? `<h2>Mis batidos</h2>` + packs.map(p => `<div class="card"><div class="row" style="border:0;padding:0"><span>${esc(p.name)}<small>vence ${fmtD(p.exp)}</small></span><b style="color:var(--ac);font-size:22px">${p.left} de ${p.units}</b></div></div>`).join("") : ""}
+      <button class="g" style="width:100%;margin-bottom:10px" data-card>Descargar mi credencial</button>
       ${st === "Vencido" || st === "Sin plan" || (left != null && left <= 5) ? `<button style="width:100%" data-t="pedidos">Solicitar renovación de mi plan</button>` : ""}`,
     reservar: agendaHtml(),
     pedidos: pedidosHtml(m),
@@ -129,6 +132,107 @@ function agendaHtml() {
   });
   return aviso + intro + chips + h;
 }
+/* ---------- credencial y comprobantes (imágenes) ---------- */
+const FNT = '"Segoe UI","Helvetica Neue",Arial,sans-serif', MES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const longD = s => { const d = parse(s); return d.getDate() + " de " + MES_L[d.getMonth()] + " de " + d.getFullYear(); };
+const imgLoad = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+const fullN = m => [m.nombre, m.apellido].filter(Boolean).join(" ");
+const brand = g => { const gr = g.createLinearGradient(0, 0, g.canvas.width, 0);[[0, "#2EA8FF"], [.3, "#B8FF2C"], [.55, "#F6F200"], [.78, "#FF2E9A"], [1, "#8B5CFF"]].forEach(([p, c]) => gr.addColorStop(p, c)); return gr; };
+async function cardCanvas() {
+  const m = D.miembro, W = 1080, H = 1640, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), PD = 70;
+  const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+  const left = m.expiry ? diff(m.expiry, D.hoy) : null, susp = m.suspended && typeof m.suspended === "object";
+  g.fillStyle = "#0B0B10"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#15151D"; rr(40, 40, W - 80, H - 80, 48); g.fill();
+  g.save(); rr(40, 40, W - 80, H - 80, 48); g.clip(); g.fillStyle = brand(g); g.fillRect(40, 40, W - 80, 20);
+  const glow = g.createRadialGradient(200, 230, 20, 200, 230, 520); glow.addColorStop(0, "rgba(46,168,255,.22)"); glow.addColorStop(1, "rgba(21,21,29,0)"); g.fillStyle = glow; g.fillRect(40, 60, W - 80, 700); g.restore();
+  try { const lg = await imgLoad(window.AX_LOGO); g.drawImage(lg, PD + 20, 120, 200, 200); } catch (e) { }
+  g.textBaseline = "alphabetic"; g.fillStyle = "#fff"; g.font = "800 66px " + FNT; g.fillText("ATHLETICX", 330, 205);
+  g.fillStyle = "#B8FF2C"; g.font = "700 28px " + FNT; g.fillText("FUNCTIONAL TRAINING", 332, 252);
+  g.fillStyle = "#9AA0B4"; g.font = "600 28px " + FNT; g.fillText("PASE DE MIEMBRO", 332, 300);
+  const lab = (t, x, y) => { g.fillStyle = "#8A90A6"; g.font = "600 26px " + FNT; g.fillText(t, x, y); };
+  lab("MIEMBRO", PD + 20, 420);
+  const nm = fullN(m).toUpperCase(); let fs = 64; g.fillStyle = "#fff";
+  do { g.font = "800 " + fs + "px " + FNT; fs -= 4; } while (g.measureText(nm).width > W - 2 * PD - 40 && fs > 30);
+  g.fillText(nm, PD + 20, 490);
+  lab("PLAN", PD + 20, 570); g.fillStyle = "#fff"; g.font = "700 44px " + FNT; g.fillText(m.planName || "Sin plan", PD + 20, 625);
+  lab("ID", 640, 570); g.fillStyle = "#fff"; g.font = "700 44px " + FNT; g.fillText(String(m.no || "—"), 640, 625);
+  const col = !m.expiry ? "#9AA0B4" : left < 0 ? "#FF5C7A" : left <= 5 ? "#F6F200" : "#B8FF2C";
+  lab(left != null && left < 0 ? "VENCIÓ EL" : susp ? "SUSPENDIDO · VENCÍA" : "VÁLIDO HASTA", PD + 20, 715);
+  g.fillStyle = col; g.font = "800 " + (m.expiry ? 68 : 54) + "px " + FNT; g.fillText(m.expiry ? longD(m.expiry) : "Sin plan activo", PD + 20, 785);
+  if (m.start && m.expiry) { lab("DESDE", PD + 20, 850); g.fillStyle = "#fff"; g.font = "600 38px " + FNT; g.fillText(longD(m.start), PD + 20, 900); }
+  const py = 960; g.fillStyle = "#0B0B10"; g.beginPath(); g.arc(40, py, 36, 0, 7); g.fill(); g.beginPath(); g.arc(W - 40, py, 36, 0, 7); g.fill();
+  g.strokeStyle = "#3A3A4A"; g.lineWidth = 4; g.setLineDash([16, 14]); g.beginPath(); g.moveTo(100, py); g.lineTo(W - 100, py); g.stroke(); g.setLineDash([]);
+  try {
+    const q = qrcode(0, "M"); q.addData("ATHLETICX|" + (m.no || m.id)); q.make(); const n = q.getModuleCount(), sz = 420, p0 = 34, cell = sz / n, X = (W - sz - 2 * p0) / 2, Y = 1010;
+    g.fillStyle = "#fff"; rr(X, Y, sz + 2 * p0, sz + 2 * p0, 28); g.fill();
+    g.fillStyle = "#000"; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(Math.floor(X + p0 + k * cell), Math.floor(Y + p0 + r * cell), Math.ceil(cell), Math.ceil(cell));
+  } catch (e) { }
+  g.textAlign = "center"; g.fillStyle = "#fff"; g.font = "700 32px " + FNT; g.fillText("Presenta este código al ingresar", W / 2, 1552);
+  g.fillStyle = "#8A90A6"; g.font = "500 24px " + FNT; g.fillText("Emitido el " + longD(D.hoy) + " · se actualiza al renovar", W / 2, 1588);
+  return c;
+}
+/* comprobante: R = { title, ref, date, items:[{d,q,u,tt,n}], total, paid, due, pays:[{date,method,amount}] } */
+async function rcCanvas(R) {
+  const W = 900, PD = 48, ink = "#14202a", gray = "#5b6772", line = "#d9dfe5", m = D.miembro;
+  let logo = null; try { logo = await imgLoad(window.AX_LOGO); } catch (e) { }
+  const methods = [...new Set(R.pays.map(p => p.method).filter(Boolean))], lastPay = R.pays.map(p => p.date).filter(Boolean).sort().pop();
+  const estado = R.due > 0 ? (R.paid > 0 ? "PAGO PARCIAL · DEBES " + money(R.due) : "SIN PAGAR · DEBES " + money(R.due)) : "PAGADO";
+  const ecol = R.due > 0 ? "#c0392b" : "#1a8a4a";
+  const paint = (g, draw) => {
+    let y = 0; g.textBaseline = "alphabetic";
+    const T = (s, x, yy, font, col, al) => { g.font = font; if (draw) { g.fillStyle = col || ink; g.textAlign = al || "left"; g.fillText(s, x, yy); } };
+    const wrap = (s, x, w, font, col, lh) => { g.font = font; const ws = String(s).split(/\s+/); let ln = ""; const fl = () => { T(ln, x, y, font, col); y += lh; }; ws.forEach(wd => { const t = ln ? ln + " " + wd : wd; if (g.measureText(t).width > w && ln) { fl(); ln = wd; } else ln = t; }); if (ln) fl(); };
+    const hr = yy => { if (draw) { g.fillStyle = line; g.fillRect(PD, yy, W - 2 * PD, 1.5); } };
+    if (draw) { g.fillStyle = brand(g); g.fillRect(0, 0, W, 14); }
+    if (draw && logo) g.drawImage(logo, PD, 38, 104, 104);
+    T("ATHLETICX", PD + 124, 84, "800 34px " + FNT); T("Functional Training · Villavicencio", PD + 124, 112, "500 18px " + FNT, gray);
+    T(R.title.toUpperCase(), W - PD, 62, "700 17px " + FNT, gray, "right"); T(R.ref, W - PD, 104, "800 32px " + FNT, ink, "right");
+    y = 172; hr(y); y += 34;
+    T("CLIENTE", PD, y, "700 15px " + FNT, gray); T("DETALLE", 500, y, "700 15px " + FNT, gray); y += 28; const y0 = y;
+    T(fullN(m), PD, y, "700 22px " + FNT); y += 26; if (m.no) { T("ID de miembro: " + m.no, PD, y, "500 18px " + FNT); y += 23; }
+    let y2 = y0; [["Fecha", fmtD(R.date)], ["Forma de pago", R.due > 0 ? "Crédito / con saldo" : "Contado"], ["Medio(s) de pago", methods.length ? methods.join(", ") : "Sin pagos aún"]].forEach(([k, v]) => { T(k + ":", 500, y2, "500 18px " + FNT, gray); T(v, 660, y2, "600 18px " + FNT); y2 += 26; });
+    y = Math.max(y, y2) + 14;
+    if (draw) { g.fillStyle = "#eef3f6"; g.fillRect(PD, y, W - 2 * PD, 38); }
+    const cx = { q: 560, u: 690, t: W - PD - 8 };
+    T("DESCRIPCIÓN", PD + 10, y + 25, "700 14px " + FNT, gray); T("CANT.", cx.q, y + 25, "700 14px " + FNT, gray, "right"); T("VR. UNIT.", cx.u, y + 25, "700 14px " + FNT, gray, "right"); T("TOTAL", cx.t, y + 25, "700 14px " + FNT, gray, "right");
+    y += 38 + 30;
+    R.items.forEach(it => { const ys = y; wrap(it.d, PD + 10, 440, "600 19px " + FNT, ink, 25); if (it.n) { T(it.n, PD + 10, y, "500 15px " + FNT, gray); y += 22; }
+      T(String(it.q), cx.q, ys, "500 19px " + FNT, ink, "right"); T(money(it.u), cx.u, ys, "500 19px " + FNT, ink, "right"); T(money(it.tt), cx.t, ys, "700 19px " + FNT, ink, "right"); y += 8; hr(y - 4); y += 24; });
+    const tl = (k, v, bold, big, col) => { T(k, 540, y, (bold ? "700 " : "500 ") + (big ? 24 : 19) + "px " + FNT, bold ? ink : gray); T(v, W - PD, y, (bold ? "800 " : "600 ") + (big ? 28 : 19) + "px " + FNT, col || ink, "right"); y += big ? 38 : 28; };
+    y += 4; tl("TOTAL", money(R.total), true, true); tl("Pagado", money(R.paid)); tl(R.due > 0 ? "SALDO PENDIENTE" : "Saldo", money(R.due), R.due > 0, false, R.due > 0 ? ecol : ink);
+    y += 8; if (draw) { g.fillStyle = R.due > 0 ? "#fdecea" : "#e8f7ee"; g.fillRect(PD, y, W - 2 * PD, 52); } T(estado + (R.due <= 0 && lastPay ? " · " + fmtD(lastPay) : ""), W / 2, y + 34, "800 22px " + FNT, ecol, "center"); y += 52 + 24;
+    if (R.pays.length) { T("PAGOS REGISTRADOS", PD, y, "700 15px " + FNT, gray); y += 26; R.pays.slice(0, 12).forEach(p => { T(fmtD(p.date) + " · " + (p.method || "—"), PD, y, "500 18px " + FNT); T(money(p.amount), W - PD, y, "600 18px " + FNT, ink, "right"); y += 25; }); y += 8; }
+    else { T("Todavía no hay pagos registrados.", PD, y, "500 18px " + FNT, gray); y += 30; }
+    hr(y); y += 28;
+    wrap("Comprobante informativo de ATHLETICX generado desde tu portal con corte al " + fmtD(D.hoy) + ". No es factura electrónica de venta ni documento equivalente de la DIAN. Si necesitas factura, solicítala indicando tu CC o NIT.", PD, W - 2 * PD, "500 15px " + FNT, gray, 21); y += 6;
+    wrap("Gracias por entrenar con nosotros.", PD, W - 2 * PD, "700 17px " + FNT, ink, 23); y += 24; return y;
+  };
+  const sc = document.createElement("canvas"); sc.width = W; sc.height = 10; const H = Math.ceil(paint(sc.getContext("2d"), false));
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); paint(g, true); return c;
+}
+function rcData(key) {
+  const V = D.ventas || [], m = D.miembro, pays = a => a.sort((x, z) => (x.date || "").localeCompare(z.date || ""));
+  if (key === "plan") {
+    const total = m.price || 0, paid = m.paid || 0;
+    return { title: "Comprobante de plan", ref: "PLAN " + (m.planName || "").toUpperCase().slice(0, 16), date: m.start || D.hoy, items: [{ d: "Plan " + (m.planName || ""), n: fmtD(m.start) + " → " + fmtD(m.expiry), q: 1, u: total, tt: total }], total, paid, due: Math.max(0, total - paid), pays: pays((m.payments || []).map(p => ({ date: p.date, method: p.method, amount: p.amount }))) };
+  }
+  const s0 = V.find(x => x.id === key.slice(2)); if (!s0) return null;
+  const grp = s0.orderId ? V.filter(x => x.orderId === s0.orderId) : [s0];
+  const items = grp.map(s => ({ d: esc0(s.productName) + (s.flavor ? " · " + s.flavor : ""), n: s.packUse ? s.packUse.n + " de tu paquete de batidos" : "", q: s.qty, u: s.unit || 0, tt: s.total || 0 }));
+  const total = grp.reduce((a, s) => a + (s.total || 0), 0), paid = grp.reduce((a, s) => a + (s.paid || 0), 0);
+  return { title: "Comprobante de compra", ref: "VENTA " + s0.id.slice(-6).toUpperCase(), date: grp.map(s => s.date).sort()[0], items, total, paid, due: Math.max(0, total - paid), pays: pays(grp.flatMap(s => (s.payments || []).map(p => ({ date: p.date, method: p.method, amount: p.amount })))) };
+}
+const esc0 = t => String(t ?? "");
+function showImg(cv, fn, title) {
+  cv.toBlob(blob => {
+    const u = URL.createObjectURL(blob), ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:#0b0b0f;z-index:50;overflow:auto;padding:16px";
+    ov.innerHTML = `<div style="max-width:520px;margin:0 auto"><h2 style="margin:6px 0 10px;color:#fff">${esc(title)}</h2><img alt="${esc(title)}" src="${u}" style="width:100%;border-radius:12px;background:#fff"><div style="display:flex;gap:8px;margin:14px 0 40px;flex-wrap:wrap"><button id="ovSh">Compartir / guardar</button><a class="btn g" download="${esc(fn)}" href="${u}">Descargar</a><button class="g" id="ovCl">Cerrar</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector("#ovCl").onclick = () => { ov.remove(); URL.revokeObjectURL(u); };
+    ov.querySelector("#ovSh").onclick = async () => { try { const f = new File([blob], fn, { type: "image/png" }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title }); return; } } catch (e) { if (e && e.name === "AbortError") return; } const a = document.createElement("a"); a.href = u; a.download = fn; a.click(); };
+  }, "image/png");
+}
 const BREB = () => (D.config && D.config.breb) || "3502603341";
 const stPay = (t, p) => p >= t ? ["Pagado", "ok"] : p > 0 ? ["Pago parcial", "warn"] : ["Pendiente de pago", "bad"];
 function brebCard(extra) {
@@ -144,8 +248,8 @@ function pedidosHtml(m) {
   const prods = cat.productos.length ? cat.productos.map(p => `<div class="row"><span>${esc(p.name)}<small>${money(p.price)}${p.agotado ? " · Agotado" : ""}</small></span><span style="display:flex;align-items:center;gap:8px"><button class="s g" data-q="${esc(p.id)}|-1" ${cart[p.id] ? "" : "disabled"}>−</button><b style="min-width:20px;text-align:center">${cart[p.id] || 0}</b><button class="s g" data-q="${esc(p.id)}|1" ${p.agotado ? "disabled" : ""}>+</button></span></div>`).join("") : '<p class="mu">No hay productos disponibles por ahora.</p>';
   const pl = reqs.length ? reqs.map(q => { const ch = q.status === "pendiente" ? ["Enviada · pendiente de trámite", "warn"] : q.status === "atendida" ? ["Atendida", "ok"] : q.status === "rechazada" ? ["Rechazada", "bad"] : ["Cancelada", ""]; return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${esc(q.ref || "")}</b> · ${reqLine(q)}<div class="mu">${fmtD((q.createdAt || "").slice(0, 10))} · ${money(q.total || 0)}</div></div><span class="chip ${ch[1]}" style="text-align:center">${ch[0]}</span></div>${q.status === "rechazada" && q.motivo ? `<p class="mu" style="margin:8px 0 0">Motivo: ${esc(q.motivo)}</p>` : ""}${q.status === "pendiente" ? `<p class="mu" style="margin:8px 0">Estamos tramitando tu solicitud. Puedes ir pagando por Bre-B a la llave <b style="color:var(--tx)">${esc(BREB())}</b>.</p><button class="s r" data-cr="${esc(q.id)}">Cancelar solicitud</button>` : ""}</div>`; }).join("") : '<p class="mu">Aún no has enviado solicitudes.</p>';
   const V = D.ventas || [];
-  const hist = V.length ? `<div class="card">${V.slice(0, 60).map(s => { const t = s.total || 0, pd = s.paid || 0, c = stPay(t, pd); return `<div class="row"><span>${s.qty} x ${esc(s.productName)}${s.flavor ? " · " + esc(s.flavor) : ""}<small>${fmtD(s.date)}${s.packUse ? " · " + s.packUse.n + " del paquete" : ""}${s.delivery === "recibido" ? " · Por entregar" : ""}</small></span><span style="text-align:right"><b>${money(t)}</b><small><span class="chip ${c[1]}">${c[0]}${pd > 0 && pd < t ? " · debes " + money(t - pd) : ""}</span></small></span></div>`; }).join("")}</div>` : '<p class="mu">Todavía no tienes compras registradas.</p>';
-  const planHist = m.planName ? `<div class="card"><div class="row" style="border:0"><span>Plan ${esc(m.planName)}<small>${fmtD(m.start)} → ${fmtD(m.expiry)}</small></span><span style="text-align:right"><b>${money(m.price || 0)}</b><small><span class="chip ${stPay(m.price || 0, m.paid || 0)[1]}">${stPay(m.price || 0, m.paid || 0)[0]}${(m.paid || 0) > 0 && (m.paid || 0) < (m.price || 0) ? " · debes " + money(m.price - m.paid) : ""}</span></small></span></div></div>` : "";
+  const hist = V.length ? `<div class="card">${V.slice(0, 60).map(s => { const t = s.total || 0, pd = s.paid || 0, c = stPay(t, pd); return `<div class="row"><span>${s.qty} x ${esc(s.productName)}${s.flavor ? " · " + esc(s.flavor) : ""}<small>${fmtD(s.date)}${s.packUse ? " · " + s.packUse.n + " del paquete" : ""}${s.delivery === "recibido" ? " · Por entregar" : ""}</small></span><span style="text-align:right"><b>${money(t)}</b><small><span class="chip ${c[1]}">${c[0]}${pd > 0 && pd < t ? " · debes " + money(t - pd) : ""}</span></small><button class="s g" style="margin-top:4px" data-rc="v:${esc(s.id)}">Recibo</button></span></div>`; }).join("")}</div>` : '<p class="mu">Todavía no tienes compras registradas.</p>';
+  const planHist = m.planName ? `<div class="card"><div class="row" style="border:0"><span>Plan ${esc(m.planName)}<small>${fmtD(m.start)} → ${fmtD(m.expiry)}</small></span><span style="text-align:right"><b>${money(m.price || 0)}</b><small><span class="chip ${stPay(m.price || 0, m.paid || 0)[1]}">${stPay(m.price || 0, m.paid || 0)[0]}${(m.paid || 0) > 0 && (m.paid || 0) < (m.price || 0) ? " · debes " + money(m.price - m.paid) : ""}</span></small><button class="s g" style="margin-top:4px" data-rc="plan">Recibo</button></span></div></div>` : "";
   return `${sent}${pend.length || lastSent ? brebCard() : ""}
     <h2>Solicitar plan o renovación</h2><div class="card">${planes}</div>
     <p class="mu" style="margin:-4px 0 0">Tu solicitud llega a ATHLETICX. Nosotros la autorizamos, la cobramos y luego te asignamos el plan.</p>
@@ -169,6 +273,8 @@ function cuentaHtml(m, planDue) {
     ${(m.history || []).length ? `<h2>Planes anteriores</h2><div class="card">${[...m.history].reverse().map(x => `<div class="row"><span>${esc(x.planName)}<small>${fmtD(x.start)} → ${fmtD(x.expiry)}</small></span><b>${money(x.price || 0)}</b></div>`).join("")}</div>` : ""}`;
 }
 app.addEventListener("click", async e => {
+  const cd = e.target.closest("[data-card]"); if (cd) { cd.disabled = true; try { showImg(await cardCanvas(), "ATHLETICX credencial " + fullN(D.miembro) + ".png", "Mi credencial"); } catch (x) { toast("No se pudo generar la credencial."); } cd.disabled = false; return; }
+  const rc = e.target.closest("[data-rc]"); if (rc) { rc.disabled = true; try { const R = rcData(rc.dataset.rc); if (!R) toast("No se encontró la venta."); else showImg(await rcCanvas(R), "ATHLETICX recibo " + R.ref + ".png", R.title); } catch (x) { toast("No se pudo generar el recibo."); } rc.disabled = false; return; }
   const dy = e.target.closest("[data-day]"); if (dy) { selDay = dy.dataset.day; draw(); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Llave copiada"); } catch (x) { toast("Llave: " + cp.dataset.copy); } return; }
   const qb = e.target.closest("[data-q]"); if (qb) { const [id, d] = qb.dataset.q.split("|"); cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + Number(d))); if (!cart[id]) delete cart[id]; draw(); return; }
