@@ -574,6 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
+  "class-none": "clases",
   "new-event": "clases", "event-edit": "clases", "event-del": "clases", "ev-inv": "clases", "req-do": "ventas", "req-no": "ventas", "req-wa": "ventas", "bk-att": "clases", "bk-no": "clases",
   rc: "ventas", "rc-cfg": "owner", pay: "pagos", salepay: "pagos", renew: "planes", sale: "ventas", "new-sale": "ventas", edit: "miembros", "new-member": "miembros",
   "new-class": "clases", deliver: "ventas", undeliver: "ventas", restock: "catalogo", slotmk: "clases", attend: "clases", saledel: "eliminar", paysheet: "eliminar", paydel: "eliminar", "new-plan": "catalogo", "plan-edit": "catalogo", "new-prod": "catalogo", "new-packs": "catalogo", portal: "miembros", "class-bk": "clases", "export-json": "owner", "import-json": "owner", logout: "", "prod-edit": "catalogo",
@@ -1091,7 +1092,7 @@ function sheetPortal(id) {
     $("#pNew", b).onclick = () => confirmSheet("¿Generar enlace nuevo?", "El enlace anterior de esta persona dejará de funcionar. Tendrás que enviarle el nuevo.", "Sí, generar", () => { const c = get("members", id); c.portalToken = newToken(); persist("members", c); sheetPortal(id); });
   });
 }
-const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 7, bloquearDeuda: false, ...(get("settings", "portal") || {}) });
+const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 5, bloquearDeuda: false, ...(get("settings", "portal") || {}) });
 function savePcfg(patch) { persist("settings", { id: "portal", ...pcfg(), ...patch }); toast("Guardado"); }
 async function exportJson() {
   const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(k => { data[k] = S[k]; });
@@ -1409,6 +1410,7 @@ function sheetClassView(id) {
       <button class="btn primary" type="button" data-act="class-att" data-id="${c.id}">${n ? "Agregar o quitar asistentes" : "Marcar asistentes"}</button>
       ${n ? `<button class="btn" type="button" data-act="class-notify" data-id="${c.id}">${ico("wa", 20)} Confirmar por WhatsApp (opcional)</button>` : ""}
     </div>
+    ${!n && !(c.noShow || []).length ? `<label class="card toggle"><span><b>No hubo asistentes</b><br><span class="muted" style="font-size:13px">Márcalo si la clase se dio sin nadie. Así queda claro que no se te olvidó registrar la asistencia.</span></span><input type="checkbox" data-act="class-none" data-id="${c.id}" ${c.noAttendees ? "checked" : ""}></label>` : ""}
     <h3 class="sub">Asistentes registrados</h3>
     ${list.length ? list.map(m => `<button class="lrow" type="button" data-act="detail" data-id="${m.id}"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) + " · " + pl(planUsed(m), "sesión usada", "sesiones usadas") : "Sin plan"}</small></span>${stChip(m)}</button>`).join("") : '<p class="hint">Todavía no hay asistentes marcados en esta clase.</p>'}
     ${(c.booked || []).length ? `<h3 class="sub">Inscritos en línea (${(c.booked || []).length})</h3><p class="hint" style="margin:0 0 8px">Confirma si asistió o no. En ambos casos se descuenta la sesión de su plan.</p>${(c.booked || []).map(i => get("members", i)).filter(Boolean).map(m => { const a = (c.attendees || []).includes(m.id), no = (c.noShow || []).includes(m.id); return `<div class="card" style="margin-bottom:8px"><button class="lrow" type="button" data-act="detail" data-id="${m.id}" style="padding:0;border:0"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) + " · " + pl(planUsed(m), "sesión usada", "sesiones usadas") : "Sin plan"}</small></span>${a ? '<span class="chip ok">Asistió</span>' : no ? '<span class="chip bad">No asistió</span>' : '<span class="chip soon">Por confirmar</span>'}</button><div class="btns" style="margin-top:8px"><button class="btn sm ${a ? "primary" : ""}" type="button" data-act="bk-att" data-id="${c.id}:${m.id}">Asistió</button><button class="btn sm ${no ? "primary" : ""}" type="button" data-act="bk-no" data-id="${c.id}:${m.id}">No asistió</button></div></div>`; }).join("")}` : ""}
@@ -1904,6 +1906,8 @@ function drawClasses() {
   top.innerHTML = S.sessions.length ? `<div class="chips" style="margin-bottom:8px">${CF_CH.map(([k, l]) => `<button class="fchip" type="button" data-cf="${k}" aria-pressed="${CF.p === k}">${l}</button>`).join("")}</div>
     ${CF.p === "custom" ? `<div class="row2" style="margin-bottom:8px"><label class="fld" style="margin:0"><span>Desde</span><input type="date" id="cfFrom" value="${rg[0]}"></label><label class="fld" style="margin:0"><span>Hasta</span><input type="date" id="cfTo" value="${rg[1]}"></label></div>` : ""}
     <div class="card tile"><div class="k-l">${esc(lbl)}</div><div class="k-v">${inRg.length} clase${inRg.length === 1 ? "" : "s"} · ${inRg.reduce((a, c) => a + (c.attendees || []).length, 0)} asistentes</div></div>` : "";
+  const pendC = S.sessions.filter(c => c.date >= addDays(t, -7) && clsEnded(c) && attPending(c)).sort((a, z) => (z.date + z.time).localeCompare(a.date + a.time));
+  if (pendC.length) top.innerHTML += `<div class="card" style="border-color:var(--bad);margin-bottom:10px"><b>${pendC.length} ${pendC.length === 1 ? "clase sin registrar asistencia" : "clases sin registrar asistencia"}</b><p class="hint" style="margin:4px 0 8px">Ábrelas y registra quién asistió, o marca «No hubo asistentes» si nadie vino.</p>${pendC.slice(0, 8).map(c => `<button class="lrow" type="button" data-act="class" data-id="${c.id}"><span>${esc(c.name)} · ${esc(dayLabel(c.date))}<small>${fmtTime(c.time)}${(c.booked || []).length ? " · " + (c.booked || []).length + " inscritos por confirmar" : ""}</small></span></button>`).join("")}${pendC.length > 8 ? `<p class="hint">y ${pendC.length - 8} más…</p>` : ""}</div>`;
   const list = (rg ? inRg : [...S.sessions]).sort((a, z) => (z.date + z.time).localeCompare(a.date + a.time)).slice(0, rg ? 400 : 80);
   if (S.sessions.length && !list.length) { L.innerHTML = emptyBlock("Sin clases en este periodo", "Prueba con otro rango de fechas.", ""); return; }
   if (!list.length) { L.innerHTML = emptyBlock("Sin clases todavía", "Crea una clase (por ejemplo 8:00 a. m.) y marca quiénes asistieron.", '<button class="btn primary" data-act="new-class">Crear clase</button>'); return; }
@@ -1911,7 +1915,7 @@ function drawClasses() {
   list.forEach(c => {
     if (c.date !== last) { html += `<div class="day">${esc(dayLabel(c.date))}</div>`; last = c.date; }
     const n = (c.attendees || []).length;
-    html += `<button class="card cls" type="button" data-act="class" data-id="${c.id}"><div class="time">${fmtTime(c.time).replace(" a. m.", "").replace(" p. m.", "")}<small>${c.time < "12:00" ? "A. M." : "P. M."}</small></div><div class="cn">${esc(c.name)}<small>${c.coach ? esc(c.coach) : "Sin entrenador"}</small></div><span class="chip ${n ? "ok" : "none"}">${n} asistente${n === 1 ? "" : "s"}${(c.booked || []).length ? " · " + (c.booked || []).length + " reserv." : ""}</span></button>`;
+    html += `<button class="card cls" type="button" data-act="class" data-id="${c.id}"><div class="time">${fmtTime(c.time).replace(" a. m.", "").replace(" p. m.", "")}<small>${c.time < "12:00" ? "A. M." : "P. M."}</small></div><div class="cn">${esc(c.name)}<small>${c.coach ? esc(c.coach) : "Sin entrenador"}</small></div><span class="chip ${c.noAttendees ? "" : n ? "ok" : clsEnded(c) && attPending(c) ? "bad" : "none"}">${c.noAttendees ? "Sin asistentes" : clsEnded(c) && attPending(c) ? "Sin registrar" : n + " asistente" + (n === 1 ? "" : "s")}${(c.booked || []).length ? " · " + (c.booked || []).length + " inscr." : ""}</span></button>`;
   });
   L.innerHTML = html;
 }
@@ -2004,7 +2008,7 @@ function drawCatalog() {
       <label class="fld"><span>Mensaje ({nombre}, {plan}, {vence})</span><textarea id="ausTpl" rows="3">${esc(ausTpl())}</textarea></label></div>
     ${showStaff ? `<div class="card"><b>Portal de usuarios y reservas</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Cada miembro tiene un enlace personal (ficha del miembro → Enlace personal). Aquí defines las reservas de clases.</p>
       <label class="card toggle" style="margin-bottom:8px"><span><b>Permitir reservas en línea</b></span><input type="checkbox" id="pcActivo" ${pcfg().activo ? "checked" : ""}></label>
-      <div class="row2"><label class="fld"><span>Cupo por clase</span><input id="pcCupo" inputmode="numeric" value="${pcfg().cupo}"></label><label class="fld"><span>Días hacia adelante</span><input id="pcDias" inputmode="numeric" value="${pcfg().dias}"></label></div>
+      <div class="row2"><label class="fld"><span>Cupo por clase</span><input id="pcCupo" inputmode="numeric" value="${pcfg().cupo}"></label><label class="fld"><span>Reservar con máx. (días antes)</span><input id="pcDias" inputmode="numeric" value="${pcfg().dias}"></label></div>
       <div class="row2"><label class="fld"><span>Reservar hasta (horas antes)</span><input id="pcAnt" inputmode="numeric" value="${pcfg().anticipacion}"></label><label class="fld"><span>Cancelar hasta (horas antes)</span><input id="pcCan" inputmode="numeric" value="${pcfg().cancelHoras}"></label></div>
       <label class="fld"><span>Máximo de reservas por día</span><input id="pcMax" inputmode="numeric" value="${pcfg().maxDia}"></label>
       <label class="card toggle"><span><b>No dejar reservar a quien tiene deuda del plan</b></span><input type="checkbox" id="pcDeuda" ${pcfg().bloquearDeuda ? "checked" : ""}></label></div>
@@ -2199,7 +2203,20 @@ document.addEventListener("click", e => {
 /* ---------- pendientes: tareas e incongruencias (se calculan solas; no borran ni cambian datos) ---------- */
 const PEN = { all: false };
 const CLS_SLOTS = { am: ["06:00", "07:00", "08:00", "09:00"], pm: ["16:00", "17:00", "18:00", "19:00", "20:00"] };
-const slotsOn = d => { const w = parse(d).getDay(); return w === 0 ? [] : [...CLS_SLOTS.am, ...(w <= 5 ? CLS_SLOTS.pm : [])]; };
+const _fest = {};
+function festivosCO(y) {
+  if (_fest[y]) return _fest[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - dd - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const P = new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  const fm = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), ad = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), lun = d => ad(d, (8 - d.getDay()) % 7), H = new Set();
+  [[1, 1], [5, 1], [7, 20], [8, 7], [12, 8], [12, 25]].forEach(([mo, da]) => H.add(fm(new Date(y, mo - 1, da))));
+  [[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].forEach(([mo, da]) => H.add(fm(lun(new Date(y, mo - 1, da)))));
+  H.add(fm(ad(P, -3))); H.add(fm(ad(P, -2))); [39, 60, 68].forEach(n => H.add(fm(lun(ad(P, n)))));
+  return (_fest[y] = H);
+}
+const slotsOn = d => { const w = parse(d).getDay(); return w === 0 || festivosCO(+d.slice(0, 4)).has(d) ? [] : [...CLS_SLOTS.am, ...CLS_SLOTS.pm]; };
+const attPending = c => !c.noAttendees && ((!(c.attendees || []).length && !(c.noShow || []).length) || (c.booked || []).some(i => !(c.attendees || []).includes(i) && !(c.noShow || []).includes(i)));
+const clsEnded = c => c.date < today() || (c.date === today() && new Date().getHours() * 60 + new Date().getMinutes() >= hmin(c.time) + 60);
 const hmin = t => { const [h, m] = (t || "0:0").split(":").map(Number); return h * 60 + (m || 0); };
 const lsIgn = () => { try { return new Set(JSON.parse(localStorage.getItem("ax_pen_ign") || "[]")); } catch (e) { return new Set(); } };
 const lsIgnAdd = k => { const a = [...lsIgn(), k].slice(-400); lsSet("ax_pen_ign", JSON.stringify(a)); };
@@ -2229,7 +2246,7 @@ function pendientes() {
       if (cv !== "ok" && !(cv === "sin" && m.start && m.start >= c.date)) (unc[id] = unc[id] || []).push({ c, cv });
     });
     if (c.date > t && (c.attendees || []).length) add(c, "sessions", c.id, "fut:" + c.id, 2, "Asistencia en una clase futura", `${c.name} · ${fmtD(c.date)}: tiene ${(c.attendees || []).length} asistentes registrados pero la clase aún no ocurre.`, [["Abrir clase", "class", c.id]]);
-    if (c.date < t && c.date >= addDays(t, -3) && !(c.attendees || []).length && !slotsOn(c.date).some(x => hmin(x) === hmin(c.time))) add(c, "sessions", c.id, "emp:" + c.id, 3, "Clase sin asistentes", `${c.name} · ${fmtD(c.date)}: no se registró asistencia. ¿Se olvidó?`, [["Registrar", "class", c.id]]);
+    if (c.date < t && c.date >= addDays(t, -3) && attPending(c) && !slotsOn(c.date).some(x => hmin(x) === hmin(c.time))) add(c, "sessions", c.id, "emp:" + c.id, 3, "Clase sin asistentes", `${c.name} · ${fmtD(c.date)}: no se registró asistencia. ¿Se olvidó?`, [["Registrar", "class", c.id]]);
   });
   Object.entries(unc).forEach(([id, a]) => {
     const m = get("members", id), last = a.map(x => x.c.date).sort().pop(), n = a.length, key = "att:" + id + ":" + last;
@@ -2252,10 +2269,10 @@ function pendientes() {
       const st = hmin(sl), c = S.sessions.find(x => x.date === d && hmin(x.time) === st), when = dayLabel(d) + " · " + fmtTime(sl), ord = d + sl;
       if (k === 0 && nowM < st - 15) return;
       if (!c) { if (k === 0) add(null, "", "", "cls:" + d + ":" + sl, 1, "Crear la clase de " + fmtTime(sl), `${when}: todavía no está creada.`, [["Crear y marcar asistencia", "slotmk", d + "|" + sl]], "Clase", "0" + ord); else miss.push(sl); }
-      else if (!(c.attendees || []).length && (k > 0 || nowM >= st + 60)) { if (k === 0) add(null, "", "", "att0:" + d + ":" + sl, 1, "Registrar asistencia de " + fmtTime(sl), `${when}: la clase existe pero no tiene asistentes.`, [["Registrar asistencia", "attend", c.id]], "Clase", "0" + ord); else noatt.push(sl); }
+      else if (attPending(c) && (k > 0 || nowM >= st + 60)) { if (k === 0) add(null, "", "", "att0:" + d + ":" + sl, 1, "Registrar asistencia de " + fmtTime(sl), `${when}: ${(c.booked || []).length && !(c.attendees || []).length ? "hay inscritos por confirmar (asistió / no asistió)" : "la clase no tiene asistencia registrada"}. Si nadie vino, ábrela y marca «No hubo asistentes».`, [["Registrar asistencia", "class", c.id]], "Clase", "0" + ord); else noatt.push(sl); }
     });
     if (miss.length) add(null, "", "", "clsd:" + d, 1, `${dayLabel(d)}: ${miss.length} ${miss.length === 1 ? "clase del horario sin crear" : "clases del horario sin crear"}`, miss.map(fmtTime).join(" · ") + ". Si no hubo clase, descártalo.", [["Ver clases del día", "clsday", d]], "Clase", "0" + d + "99");
-    if (noatt.length) add(null, "", "", "att0d:" + d, 1, `${dayLabel(d)}: ${noatt.length} ${noatt.length === 1 ? "clase sin asistencia registrada" : "clases sin asistencia registrada"}`, noatt.map(fmtTime).join(" · ") + ".", [["Ver clases del día", "clsday", d]], "Clase", "0" + d + "98");
+    if (noatt.length) add(null, "", "", "att0d:" + d, 1, `${dayLabel(d)}: ${noatt.length} ${noatt.length === 1 ? "clase sin asistencia registrada" : "clases sin asistencia registrada"}`, noatt.map(fmtTime).join(" · ") + ". Si nadie vino, marca «No hubo asistentes» en cada clase.", [["Ver clases del día", "clsday", d]], "Clase", "0" + d + "98");
   }
   // vencimientos y cartera: pocos mensajes, bien espaciados (máx. uno cada 5 días por persona)
   const msgOk = m => !m.lastMsgAt || diffDays(t, m.lastMsgAt) >= 5, renIds = new Set();
@@ -2328,7 +2345,7 @@ function drawEst() {
   const cell = {}; let maxAvg = 0;
   S.sessions.filter(c => c.date >= from && c.date <= t).forEach(c => { const k = parse(c.date).getDay() + "|" + Math.floor(hmin(c.time) / 60), o = cell[k] || (cell[k] = { n: 0, a: 0 }); o.n++; o.a += (c.attendees || []).length; });
   Object.values(cell).forEach(o => { o.avg = o.a / o.n; maxAvg = Math.max(maxAvg, o.avg); });
-  const sched = new Set(); for (let w = 1; w <= 6; w++) { [...CLS_SLOTS.am, ...(w <= 5 ? CLS_SLOTS.pm : [])].forEach(h => sched.add(w + "|" + Math.floor(hmin(h) / 60))); }
+  const sched = new Set(); for (let w = 1; w <= 6; w++) { [...CLS_SLOTS.am, ...CLS_SLOTS.pm].forEach(h => sched.add(w + "|" + Math.floor(hmin(h) / 60))); }
   const hours = [...new Set([...sched].map(k => +k.split("|")[1]).concat(Object.keys(cell).map(k => +k.split("|")[1])))].sort((a, z) => a - z);
   const days = [1, 2, 3, 4, 5, 6].concat(Object.keys(cell).some(k => k.startsWith("0|")) ? [0] : []);
   const hmCells = hours.map(h => `<div class="hh hr0">${fmtTime(pad(h) + ":00").replace(":00", "")}</div>` + days.map(w => { const o = cell[w + "|" + h], sc = sched.has(w + "|" + h);
@@ -3511,6 +3528,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
+  "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },
   "bk-att": sp => bkMark(sp, "att"), "bk-no": sp => bkMark(sp, "no"),
   "req-do": id => { const r = get("requests", id); if (r) sheetCart(r.memberId, r); },
   "req-no": id => sheetReqReject(id),
@@ -3575,7 +3593,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "viewSel") { lsSet("ax_view", e.target.value); applyView(); toast("Vista cambiada"); }
   if (e.target.id === "ausN") { try { localStorage.setItem("ax_ausn", e.target.value); } catch (x) { } toast("Guardado"); }
   if (e.target.id === "ausTpl") { try { localStorage.setItem("ax_aus_tpl", e.target.value.trim() || AUS_TPL); } catch (x) { } toast("Mensaje guardado"); }
-  if (/^pc(Activo|Cupo|Dias|Can|Ant|Max|Deuda)$/.test(e.target.id)) { const g = id => $("#" + id), n = (id, d, mn) => Math.max(mn, num(g(id).value) || d); savePcfg({ activo: g("pcActivo").checked, cupo: n("pcCupo", 12, 1), dias: Math.min(30, n("pcDias", 7, 1)), cancelHoras: n("pcCan", 12, 0), anticipacion: n("pcAnt", 12, 0), maxDia: n("pcMax", 2, 1), bloquearDeuda: g("pcDeuda").checked }); return; }
+  if (/^pc(Activo|Cupo|Dias|Can|Ant|Max|Deuda)$/.test(e.target.id)) { const g = id => $("#" + id), n = (id, d, mn) => Math.max(mn, num(g(id).value) || d); savePcfg({ activo: g("pcActivo").checked, cupo: n("pcCupo", 12, 1), dias: Math.min(30, n("pcDias", 5, 1)), cancelHoras: n("pcCan", 12, 0), anticipacion: n("pcAnt", 12, 0), maxDia: n("pcMax", 2, 1), bloquearDeuda: g("pcDeuda").checked }); return; }
   if (e.target.id === "waToggle") { try { localStorage.setItem("ax_wa", e.target.checked ? "1" : "0"); } catch (x) { } toast(e.target.checked ? "WhatsApp activado" : "WhatsApp desactivado"); }
 });
 document.addEventListener("keydown", e => {
