@@ -37,3 +37,10 @@ Aplicación web con base de datos real (Supabase), login para administradores y 
 - La clave `anon` de `config.js` es pública por diseño; nunca pongas la `service_role`.
 - Si un enlace llega a quien no debe, genera uno nuevo desde la ficha.
 - El plan gratuito de Supabase pausa el proyecto tras 7 días sin actividad; con usuarios entrando no ocurre. Descarga el respaldo JSON de vez en cuando.
+
+## Nota sobre la versión 3 (clases automáticas, pedidos, eventos)
+Las funciones nuevas (`generar_clases`, `festivos_co`, `portal_solicitar`, `portal_solicitud_cancelar`,
+`portal_evento_responder` y las versiones actualizadas de `portal_ver`, `portal_reservar`, `_portal_sesiones`)
+ya están aplicadas en la base de Supabase del proyecto ATHLETICX. Si algún día reconstruyes la base desde cero,
+exporta sus definiciones desde Supabase (SQL Editor → `select pg_get_functiondef(oid) from pg_proc where proname like 'portal%'`)
+porque `supabase/schema.sql` guarda solo la versión 2.

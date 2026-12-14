@@ -343,7 +343,13 @@ html.vpc #toast{margin-left:116px}
       <div id="classList" class="view"></div>
     </section>
 
+    <section class="view" id="v-eventos" hidden>
+      <div id="evTop"></div>
+      <div id="evList" class="view"></div>
+    </section>
+
     <section class="view" id="v-ventas" hidden>
+      <div id="reqBox"></div>
       <div id="salesTop" class="kgrid"></div>
       <div class="chips" id="salesChips"></div>
       <div id="salesList" class="view"></div>
@@ -370,7 +376,7 @@ window.claude = { use: async k => k === "downloads" ? { save: async ({ filename,
   return { status: "saved" };
 } } : null };
 const GYM = "ATHLETICX";
-const S = { plans: [], members: [], products: [], sales: [], sessions: [], staff: [], access: [], campaigns: [], labEvals: [], settings: [] };
+const S = { plans: [], members: [], products: [], sales: [], sessions: [], staff: [], access: [], campaigns: [], labEvals: [], settings: [], requests: [], events: [] };
 const loaded = {};
 let DB = null, dbState = "loading";
 const F = { q: "", chip: "all", sort: "expiry", plan: "", pd: "", mon: "", salesChip: "pending", view: (() => { try { return localStorage.getItem("ax_view") === "compact" ? "compact" : "normal"; } catch (e) { return "normal"; } })() };
@@ -463,6 +469,7 @@ const nextNo = () => S.members.reduce((a, m) => Math.max(a, m.no || 0), 0) + 1;
 
 /* ---------- ícono ---------- */
 const IC = {
+  eventos: '<path d="M12 3l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.3 6.8 19l1-5.8L3.6 9.1l5.8-.8z"/>',
   pay: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
   renew: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   wa: '<path d="M4 20l1.4-4.3A8 8 0 1 1 8.5 18.7z"/><path d="M9.2 9c.3 2.6 2.3 4.6 5 5.2l1.2-1.4-1.9-1-.8.7c-.8-.4-1.5-1.1-1.9-1.9l.7-.8-1-1.9z"/>',
@@ -567,6 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
+  "new-event": "clases", "event-edit": "clases", "event-del": "clases", "ev-inv": "clases", "req-do": "ventas", "req-no": "ventas", "req-wa": "ventas", "bk-att": "clases", "bk-no": "clases",
   rc: "ventas", "rc-cfg": "owner", pay: "pagos", salepay: "pagos", renew: "planes", sale: "ventas", "new-sale": "ventas", edit: "miembros", "new-member": "miembros",
   "new-class": "clases", deliver: "ventas", undeliver: "ventas", restock: "catalogo", slotmk: "clases", attend: "clases", saledel: "eliminar", paysheet: "eliminar", paydel: "eliminar", "new-plan": "catalogo", "plan-edit": "catalogo", "new-prod": "catalogo", "new-packs": "catalogo", portal: "miembros", "class-bk": "clases", "export-json": "owner", "import-json": "owner", logout: "", "prod-edit": "catalogo",
   "demo-load": "owner", "demo-clear": "owner", "staff-edit": "owner", bulk: "owner", campaign: "owner", "lab-form": "owner", "lab-view": "owner", "lab-new": "owner", "lab-skip": "owner", "lab-evo": "owner", "lab-gen": "owner", "plan-manage": "planes", discount: "pagos", "lab-list": "owner", "lab-open": "owner", "lab-report": "owner", "lab-pdf": "owner", payday: "miembros", backup: "panel", "export-full": "panel", "export-cobro": "panel", summary: "panel", drill: "panel", "class-att": "clases", "class-edit": "clases", "class-notify": "clases", "class-del": "eliminar"
@@ -583,6 +591,7 @@ async function initMe() {
     const { data: { session } } = await window.sb.auth.getSession(); if (!session) return;
     const { data: rol } = await window.sb.rpc("mi_rol");
     ME.id = session.user.id; ME.owner = rol === "owner"; ME.canEdit = ME.owner; ME.write = true; ME.known = true;
+    try { await window.sb.rpc("generar_clases_admin"); } catch (e2) { }
   } catch (e) { }
   if (ME.known && !can("panel") && tab === "panel" && !location.hash) setTab("miembros"); else render();
 }
@@ -592,7 +601,7 @@ function applyLocks(root = document) {
     el.classList.toggle("locked", lk);
     if (lk) el.setAttribute("aria-disabled", "true"); else el.removeAttribute("aria-disabled");
   });
-  const fp = { miembros: "miembros", clases: "clases", ventas: "ventas" }[tab];
+  const fp = { miembros: "miembros", clases: "clases", eventos: "clases", ventas: "ventas" }[tab];
   $("#fab").hidden = !fp || !can(fp);
 }
 function drawAccess() {
@@ -899,6 +908,7 @@ function sheetRenew(id) {
     ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? cur.price : "", carry: oldDue })}
     <label class="fld"><span>Sesiones incluidas (opcional)</span><input id="pSes" inputmode="numeric" placeholder="Vacío = sin tope" value="${p && p.sesiones ? p.sesiones : ""}"></label>
     <p class="hint">Si lo llenas, en el portal el usuario solo podrá reservar hasta ese número de sesiones dentro de la vigencia de su plan.</p>
+    <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden solicitarlo desde su enlace. Apágalo para planes internos, de cortesía o de prueba.</span></span><input type="checkbox" id="pPortal" ${p && p.hidePortal ? "" : "checked"}></label>
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button></div>
   </form>`, b => {
@@ -1084,7 +1094,7 @@ function sheetPortal(id) {
 const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 7, bloquearDeuda: false, ...(get("settings", "portal") || {}) });
 function savePcfg(patch) { persist("settings", { id: "portal", ...pcfg(), ...patch }); toast("Guardado"); }
 async function exportJson() {
-  const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings"].forEach(k => { data[k] = S[k]; });
+  const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(k => { data[k] = S[k]; });
   const dl = await window.claude.use("downloads");
   await dl.save({ filename: "ATHLETICX respaldo " + today() + ".json", data: JSON.stringify({ app: "ATHLETICX", version: 1, at: new Date().toISOString(), data }) });
   toast("Respaldo descargado");
@@ -1095,7 +1105,7 @@ function importJson(file) {
   rd.onload = () => {
     let j; try { j = JSON.parse(rd.result); } catch (e) { toast("Ese archivo no es un respaldo válido."); return; }
     const data = j.data || j, rows = [];
-    ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings"].forEach(col => (data[col] || []).forEach(o => { if (!o || !o.id) return; const { id, ...rest } = o; if (col === "members" && !rest.portalToken) rest.portalToken = newToken(); rows.push({ col, id: String(id), data: rest }); }));
+    ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(col => (data[col] || []).forEach(o => { if (!o || !o.id) return; const { id, ...rest } = o; if (col === "members" && !rest.portalToken) rest.portalToken = newToken(); rows.push({ col, id: String(id), data: rest }); }));
     if (!rows.length) { toast("El respaldo no trae datos."); return; }
     const cnt = c => rows.filter(r => r.col === c).length;
     confirmSheet("¿Importar respaldo?", `Se cargarán ${cnt("members")} miembros, ${cnt("sales")} ventas de productos, ${cnt("sessions")} clases, ${cnt("plans")} planes y ${cnt("products")} productos. Lo que ya exista con el mismo identificador se reemplaza; no se borra nada más.`, "Sí, importar", async () => {
@@ -1107,12 +1117,17 @@ function importJson(file) {
   rd.readAsText(file);
 }
 const rcId = x => x.orderId ? "o:" + x.id : "s:" + x.id;
-function sheetCart(mid) {
+function sheetCart(mid, req) {
   const ms = [...S.members].sort((a, b) => fullName(a).localeCompare(fullName(b), "es"));
   if (!ms.length) { openSheet("Nueva venta", '<p class="hint">Primero agrega un miembro para asignarle la venta.</p><div class="btns"><button class="btn" data-close type="button">Cerrar</button></div>'); return; }
   const p0 = S.products[0];
   const L = [{ pid: p0 ? p0.id : "__x", name: "", qty: "1", unit: p0 ? String(p0.price) : "", flavor: "" }];
   let PL = null;
+  if (req) {
+    L.length = 0;
+    if (req.kind === "plan") { const pl0 = get("plans", req.planId), m0 = get("members", mid); if (pl0) { const cont0 = m0 && m0.expiry && diffDays(m0.expiry, today()) >= 0; PL = { planId: pl0.id, start: cont0 ? m0.expiry : today(), price: String(pl0.price), disc: "" }; } }
+    else (req.items || []).forEach(it => L.push({ pid: get("products", it.pid) ? it.pid : "__x", name: it.name, qty: String(it.qty), unit: String(it.unit), flavor: "" }));
+  }
   const flavors = [...new Set(S.sales.map(x => x.flavor).filter(Boolean))];
   const money0 = v => money(v);
   openSheet("Nueva venta", `
@@ -1122,6 +1137,7 @@ function sheetCart(mid) {
       <select id="cM" aria-label="Miembro"></select></div>
     <div class="fld"><span>Fecha de la venta</span>
       <div class="inl"><input type="date" id="cD" value="${today()}" max="${today()}"><button type="button" class="btn sm" id="cDay0">Hoy</button><button type="button" class="btn sm" id="cDay1">Ayer</button></div></div>
+    ${req ? `<div class="banner" style="margin-bottom:10px">Solicitud <b>${esc(req.ref || "")}</b> de ${esc(req.memberName || "")}${req.nota ? ": “" + esc(req.nota) + "”" : ""}. Cobra y registra la venta para atenderla; al guardar queda como atendida.</div>` : ""}
     <h3 class="sub" style="margin-top:6px">Qué se vende</h3>
     <div id="cLines"></div>
     <div id="cPlan"></div>
@@ -1265,6 +1281,7 @@ function sheetCart(mid) {
         if (made.length) made[0].ordPlan = { planName: I.pl.name, start: mm.start, expiry: mm.expiry, gross: I.gross, disc: I.dc, price: I.plTot, paid: A.plPaid, method, date: today() };
       }
       made.forEach(sv => persist("sales", sv));
+      if (req) { const rq = get("requests", req.id); if (rq) persist("requests", { ...rq, status: "atendida", resolvedAt: new Date().toISOString() }); }
       const mm2 = get("members", m.id);
       if (!made.length) { afterAction(m.id, MSG.plan(mm2, !!(mm2.history || []).length), "Plan asignado", "c:" + m.id); return; }
       const items = [...(I.pl ? [`Plan ${I.pl.name} (del ${fmtD(mm2.start)} al ${fmtD(mm2.expiry)})`] : []), ...I.lines.map(l => `${l.q} x ${l.p ? l.p.name : l.x.name.trim()}${l.n ? " (" + l.n + " de tu paquete)" : ""}`)];
@@ -1275,8 +1292,86 @@ function sheetCart(mid) {
   });
 }
 
+/* ---------- solicitudes de usuarios, inscritos y eventos ---------- */
+const BREB = "3502603341";
+function bkMark(sp, kind) {
+  const i = sp.indexOf(":"), sid = sp.slice(0, i), mid = sp.slice(i + 1), c = get("sessions", sid); if (!c) return;
+  const a = new Set(c.attendees || []), no = new Set(c.noShow || []);
+  if (kind === "att") { if (a.has(mid)) a.delete(mid); else { a.add(mid); no.delete(mid); } }
+  else { if (no.has(mid)) no.delete(mid); else { no.add(mid); a.delete(mid); } }
+  persist("sessions", { ...c, attendees: [...a], noShow: [...no] });
+  sheetClassView(sid);
+}
+function sheetReqReject(id) {
+  const r = get("requests", id); if (!r) return;
+  openSheet("Rechazar solicitud " + (r.ref || ""), `<form id="f"><p class="hint">${esc(r.memberName || "")} · ${r.kind === "plan" ? "Plan " + esc(r.planName || "") : "Pedido"} · ${money(r.total || 0)}</p>
+    <label class="fld"><span>Motivo (lo verá el usuario)</span><input id="rjM" placeholder="Ej.: no recibimos el pago"></label>
+    <div class="btns"><button class="btn primary" type="submit">Rechazar solicitud</button></div></form>`, b => {
+    $("#f", b).onsubmit = e => { e.preventDefault(); const c = get("requests", id) || r; persist("requests", { ...c, status: "rechazada", motivo: $("#rjM", b).value.trim(), resolvedAt: new Date().toISOString() }); closeSheet(); toast("Solicitud rechazada"); };
+  });
+}
+const evWhen = e => dayLabel(e.date) + (e.time ? " · " + fmtTime(e.time) : "");
+const evTargets = e => S.members.filter(m => e.audience === "activos" ? isActive(m) : true).sort((a, z) => fullName(a).localeCompare(fullName(z), "es"));
+const evCount = e => { const v = Object.values(e.rsvp || {}); return { si: v.filter(x => x === "si").length, no: v.filter(x => x === "no").length }; };
+function drawEvents() {
+  const L = $("#evList"), top = $("#evTop");
+  if (!ready()) { L.innerHTML = loadingBlock; top.innerHTML = ""; return; }
+  const t = today(), all = S.events.filter(e => !e.cancelled);
+  top.innerHTML = "";
+  if (!all.length) { L.innerHTML = emptyBlock("Sin eventos", "Crea un evento e invita a tus miembros. Puede ser solo informativo o pedir que confirmen asistencia. Lo verán en su portal.", '<button class="btn primary" data-act="new-event">Crear evento</button>'); return; }
+  const up = all.filter(e => e.date >= t).sort((a, z) => (a.date + (a.time || "")).localeCompare(z.date + (z.time || ""))), past = all.filter(e => e.date < t).sort((a, z) => (z.date + (z.time || "")).localeCompare(a.date + (a.time || ""))).slice(0, 20);
+  const card = e => { const c = evCount(e), rs = e.kind === "rsvp"; return `<article class="card sale" role="button" tabindex="0" data-act="event" data-id="${e.id}"><div class="r1"><b>${esc(e.title)}</b><span class="chip ${rs ? "soon" : "ok"}">${rs ? "Con confirmación" : "Informativo"}</span></div><div class="r2">${esc(evWhen(e))}${e.place ? " · " + esc(e.place) : ""}</div>${rs ? `<div class="r3">${c.si} confirmaron · ${c.no} no asisten${e.cupo ? " · cupo " + e.cupo : ""}</div>` : ""}</article>`; };
+  L.innerHTML = (up.length ? `<div class="day">Próximos</div>` + up.map(card).join("") : '<p class="hint">No hay eventos próximos.</p>') + (past.length ? `<div class="day">Anteriores</div>` + past.map(card).join("") : "");
+}
+function sheetEvent(id) {
+  const e = id ? get("events", id) : null;
+  openSheet(e ? "Editar evento" : "Nuevo evento", `
+  <form id="f">
+    <label class="fld"><span>Título</span><input id="eT" required placeholder="Reto de fin de año" value="${esc(e ? e.title : "")}"></label>
+    <div class="row2"><label class="fld"><span>Fecha</span><input type="date" id="eD" required value="${e ? e.date : today()}"></label><label class="fld"><span>Hora (opcional)</span><input type="time" id="eH" value="${e ? e.time || "" : ""}"></label></div>
+    <label class="fld"><span>Lugar (opcional)</span><input id="eP" placeholder="ATHLETICX" value="${esc(e ? e.place || "" : "")}"></label>
+    <label class="fld"><span>Descripción (opcional)</span><textarea id="eX" rows="3" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:12px">${esc(e ? e.desc || "" : "")}</textarea></label>
+    <div class="row2"><label class="fld"><span>Tipo</span><select id="eK"><option value="info" ${e && e.kind !== "rsvp" ? "selected" : ""}>Solo informativo</option><option value="rsvp" ${e && e.kind === "rsvp" ? "selected" : ""}>Pide confirmar asistencia</option></select></label>
+    <label class="fld"><span>Invitados</span><select id="eA"><option value="todos" ${!e || e.audience !== "activos" ? "selected" : ""}>Todos los miembros</option><option value="activos" ${e && e.audience === "activos" ? "selected" : ""}>Solo con plan activo</option></select></label></div>
+    <label class="fld" id="eCw"><span>Cupo máximo (opcional)</span><input id="eC" inputmode="numeric" placeholder="Sin límite" value="${e && e.cupo ? e.cupo : ""}"></label>
+    <p class="err" id="err"></p>
+    <div class="btns"><button class="btn primary" type="submit">${e ? "Guardar cambios" : "Crear evento"}</button></div>
+  </form>`, b => {
+    digitsOnly($("#eC", b));
+    const sync = () => { $("#eCw", b).hidden = $("#eK", b).value !== "rsvp"; }; sync(); $("#eK", b).onchange = sync;
+    $("#f", b).onsubmit = ev => {
+      ev.preventDefault();
+      const title = $("#eT", b).value.trim(), date = $("#eD", b).value;
+      if (!title || !date) { $("#err", b).textContent = "Escribe el título y la fecha."; return; }
+      const kind = $("#eK", b).value, cupo = num($("#eC", b).value);
+      const doc = { ...(e || { id: uid(), rsvp: {}, createdAt: new Date().toISOString() }), title, date, time: $("#eH", b).value || "", place: $("#eP", b).value.trim(), desc: $("#eX", b).value.trim(), kind, audience: $("#eA", b).value };
+      if (kind === "rsvp" && cupo > 0) doc.cupo = cupo; else delete doc.cupo;
+      persist("events", doc); toast(e ? "Evento actualizado" : "Evento creado"); sheetEventView(doc.id);
+    };
+  });
+}
+function sheetEventView(id) {
+  const e = get("events", id); if (!e) return;
+  const rs = e.kind === "rsvp", c = evCount(e), ms = evTargets(e), r = e.rsvp || {};
+  const stl = m => r[m.id] === "si" ? '<span class="chip ok">Confirmó</span>' : r[m.id] === "no" ? '<span class="chip bad">No asiste</span>' : '<span class="chip">Sin respuesta</span>';
+  openSheet(e.title, `
+    <p class="hint">${esc(evWhen(e))}${e.place ? " · " + esc(e.place) : ""}<br>${rs ? "Pide confirmar asistencia" : "Solo informativo"} · ${e.audience === "activos" ? "Solo con plan activo" : "Todos los miembros"}${e.desc ? "<br>" + esc(e.desc) : ""}</p>
+    ${rs ? `<div class="card tile"><div class="k-l">Confirmaciones</div><div class="k-v">${c.si}${e.cupo ? " / " + e.cupo : ""}</div><div class="k-s">${c.no} no asisten · ${Math.max(0, ms.length - c.si - c.no)} sin responder</div></div>` : ""}
+    <h3 class="sub">Invitar (${ms.length})</h3>
+    <p class="hint" style="margin:0 0 8px">Cada invitado ve el evento en su portal. Usa el botón para avisarle por WhatsApp con su enlace personal.</p>
+    ${ms.map(m => `<div class="lrow" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(fullName(m))}</span>${rs ? stl(m) : ""}<button class="btn sm" type="button" data-act="ev-inv" data-id="${e.id}:${m.id}">${ico("wa", 16)}</button></div>`).join("") || '<p class="hint">No hay miembros que cumplan.</p>'}
+    <button class="link" type="button" data-act="event-edit" data-id="${e.id}">Editar evento</button>
+    <button class="link danger" type="button" data-act="event-del" data-id="${e.id}">Cancelar evento</button>`);
+}
+function evInvite(sp) {
+  const i = sp.indexOf(":"), e = get("events", sp.slice(0, i)), m = get("members", sp.slice(i + 1)); if (!e || !m) return;
+  if (!m.portalToken) { m.portalToken = newToken(); persist("members", m); }
+  const rs = e.kind === "rsvp";
+  offerWA(m.id, `Hola ${first(m)}, te invitamos a *${e.title}* en ${GYM}: ${evWhen(e)}${e.place ? ", " + e.place : ""}.${e.desc ? " " + e.desc : ""}${rs ? "\n\nConfirma tu asistencia en tu portal: " : "\n\nMás información en tu portal: "}${portalUrl(m)}#eventos`, true);
+}
+
 /* ---------- clases y asistencia ---------- */
-const usedIn = (m, f, t) => S.sessions.filter(c => (c.attendees || []).includes(m.id) && c.date >= f && c.date <= t).length;
+const usedIn = (m, f, t) => S.sessions.filter(c => ((c.attendees || []).includes(m.id) || (c.noShow || []).includes(m.id)) && c.date >= f && c.date <= t).length;
 const planUsed = m => m.start ? usedIn(m, m.start, m.expiry || m.start) : 0;
 const planDays = m => m.start ? Math.max(1, Math.min(diffDays(today(), m.start), diffDays(m.expiry || today(), m.start)) + 1) : 0;
 const perWeek = m => planDays(m) ? planUsed(m) / (planDays(m) / 7) : 0;
@@ -1316,7 +1411,7 @@ function sheetClassView(id) {
     </div>
     <h3 class="sub">Asistentes registrados</h3>
     ${list.length ? list.map(m => `<button class="lrow" type="button" data-act="detail" data-id="${m.id}"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) + " · " + pl(planUsed(m), "sesión usada", "sesiones usadas") : "Sin plan"}</small></span>${stChip(m)}</button>`).join("") : '<p class="hint">Todavía no hay asistentes marcados en esta clase.</p>'}
-    ${(c.booked || []).length ? `<h3 class="sub">Reservaron en línea (${(c.booked || []).length})</h3>${(c.booked || []).map(i => get("members", i)).filter(Boolean).map(m => `<button class="lrow" type="button" data-act="detail" data-id="${m.id}"><span>${esc(fullName(m))}<small>${(c.attendees || []).includes(m.id) ? "Ya marcado como asistente" : "Aún sin marcar asistencia"}</small></span></button>`).join("")}<button class="btn" type="button" data-act="class-bk" data-id="${c.id}" style="margin-top:6px">Marcar a todos los reservados como asistentes</button>` : ""}
+    ${(c.booked || []).length ? `<h3 class="sub">Inscritos en línea (${(c.booked || []).length})</h3><p class="hint" style="margin:0 0 8px">Confirma si asistió o no. En ambos casos se descuenta la sesión de su plan.</p>${(c.booked || []).map(i => get("members", i)).filter(Boolean).map(m => { const a = (c.attendees || []).includes(m.id), no = (c.noShow || []).includes(m.id); return `<div class="card" style="margin-bottom:8px"><button class="lrow" type="button" data-act="detail" data-id="${m.id}" style="padding:0;border:0"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) + " · " + pl(planUsed(m), "sesión usada", "sesiones usadas") : "Sin plan"}</small></span>${a ? '<span class="chip ok">Asistió</span>' : no ? '<span class="chip bad">No asistió</span>' : '<span class="chip soon">Por confirmar</span>'}</button><div class="btns" style="margin-top:8px"><button class="btn sm ${a ? "primary" : ""}" type="button" data-act="bk-att" data-id="${c.id}:${m.id}">Asistió</button><button class="btn sm ${no ? "primary" : ""}" type="button" data-act="bk-no" data-id="${c.id}:${m.id}">No asistió</button></div></div>`; }).join("")}` : ""}
     ${n > list.length ? `<p class="hint">${pl(n - list.length, "asistente corresponde", "asistentes corresponden")} a miembros eliminados.</p>` : ""}
     <button class="link" type="button" data-act="class-edit" data-id="${c.id}">Editar fecha, hora o nombre</button>
     <button class="link danger" type="button" data-act="class-del" data-id="${c.id}">Eliminar clase</button>`);
@@ -1416,7 +1511,7 @@ function sheetPlan(id) {
       e.preventDefault();
       const name = $("#pN", b).value.trim(), price = num($("#pPr", b).value), qty = num($("#pQ", b).value);
       if (!name || qty < 1) { $("#err", b).textContent = "Escribe nombre y una duración de al menos 1."; return; }
-      { const ses = num($("#pSes", b).value); const np = { ...(p || { id: uid() }), name, price, qty, unit: $("#pU", b).value }; if (ses > 0) np.sesiones = ses; else delete np.sesiones; persist("plans", np); }
+      { const ses = num($("#pSes", b).value); const np = { ...(p || { id: uid() }), name, price, qty, unit: $("#pU", b).value }; if (ses > 0) np.sesiones = ses; else delete np.sesiones; if ($("#pPortal", b).checked) delete np.hidePortal; else np.hidePortal = true; persist("plans", np); }
       closeSheet(); toast("Plan guardado");
     };
     const del = $("#pDel", b);
@@ -1449,6 +1544,7 @@ function sheetProduct(id) {
       <label class="fld"><span>Batidos incluidos</span><input id="rPkU" inputmode="numeric" value="${p && isPackProd(p) ? p.pack.units : 5}"></label>
       <label class="fld"><span>Meses de vigencia</span><input id="rPkM" inputmode="numeric" value="${p && isPackProd(p) ? (p.pack.months || 1) : 1}"></label></div></div>
     <label class="card toggle" id="rRdW" ${p && isPackProd(p) ? "hidden" : ""}><span><b>Se puede pagar con paquete de batidos</b><br><span class="muted" style="font-size:13px">Al vender este producto a alguien con batidos a favor, el sistema ofrece descontarlo del paquete. Los productos con «batido» en el nombre ya vienen activados.</span></span><input type="checkbox" id="rRd" ${p && redeemable(p) ? "checked" : ""}></label>
+    <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden pedirlo desde su enlace personal. Apágalo si no quieres que lo soliciten.</span></span><input type="checkbox" id="rPortal" ${p && p.hidePortal ? "" : "checked"}></label>
     <div class="btns"><button class="btn primary" type="submit">Guardar producto</button></div>
     ${p ? '<button type="button" class="link danger" id="rDel">Eliminar producto</button>' : ""}
   </form>`, b => {
@@ -1462,6 +1558,7 @@ function sheetProduct(id) {
       if (o.track) { const ns = num($("#rStock", b).value), old = p && p.track ? (p.stock || 0) : null; o.stock = ns; o.minStock = num($("#rMin", b).value); if (old !== null && old !== ns) o.stockLog = [...(p.stockLog || []), { at: new Date().toISOString(), qty: ns - old, kind: "Ajuste manual" }].slice(-40); }
       if ($("#rPack", b).checked) { const u = num($("#rPkU", b).value); if (u < 1) { toast("Indica cuántos batidos incluye el paquete."); return; } o.pack = { units: u, months: Math.max(1, num($("#rPkM", b).value)) }; o.redeem = false; o.deliver = false; }
       else { delete o.pack; o.redeem = $("#rRd", b).checked; }
+      if ($("#rPortal", b).checked) delete o.hidePortal; else o.hidePortal = true;
       persist("products", o);
       closeSheet(); toast("Producto guardado");
     };
@@ -1692,8 +1789,8 @@ function clearDemo() {
 }
 
 /* ---------- dibujo de vistas ---------- */
-const TABS = [["miembros", "Miembros"], ["panel", "Panel"], ["clases", "Clases"], ["ventas", "Ventas"], ["catalogo", "Catálogo"], ["estrategia", "Estrategia"]];
-const TITLES = { miembros: "Miembros", panel: "Panel", clases: "Clases", ventas: "Ventas", catalogo: "Catálogo", estrategia: "Estrategia" };
+const TABS = [["miembros", "Miembros"], ["panel", "Panel"], ["clases", "Clases"], ["eventos", "Eventos"], ["ventas", "Ventas"], ["catalogo", "Catálogo"], ["estrategia", "Estrategia"]];
+const TITLES = { miembros: "Miembros", panel: "Panel", clases: "Clases", eventos: "Eventos", ventas: "Ventas", catalogo: "Catálogo", estrategia: "Estrategia" };
 let raf = 0;
 function render() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
 function draw() {
@@ -1703,7 +1800,7 @@ function draw() {
   const bn = $("#banner");
   bn.hidden = !(dbState === "off" || dbState === "error");
   if (!bn.hidden) bn.textContent = "No se pudo conectar el guardado. Lo que registres se perderá al cerrar esta página. Ábrela con tu cuenta de Claude para guardar los datos.";
-  ({ miembros: drawMembers, panel: drawDash, clases: drawClasses, ventas: drawSales, catalogo: drawCatalog, estrategia: drawEst })[tab]();
+  ({ miembros: drawMembers, panel: drawDash, clases: drawClasses, eventos: drawEvents, ventas: drawSales, catalogo: drawCatalog, estrategia: drawEst })[tab]();
   const tbE = document.querySelector('.tab[data-tab="estrategia"]'); if (tbE) tbE.hidden = !can("panel");
   ensureLab(); drawAccess(); applyLocks(); updBadge();
 }
@@ -1833,6 +1930,8 @@ F.salesKind = "all";
 function drawSales() {
   const L = $("#salesList"), top = $("#salesTop");
   if (!ready()) { L.innerHTML = loadingBlock; return; }
+  const reqs = S.requests.filter(r => r.status === "pendiente").sort((a, z) => (a.createdAt || "").localeCompare(z.createdAt || ""));
+  $("#reqBox").innerHTML = reqs.length ? `<h3 class="sub" style="margin:0 0 8px">Solicitudes de usuarios (${reqs.length})</h3>` + reqs.map(r => `<article class="card sale"><div class="r1"><b>${esc(r.ref || "")} · ${r.kind === "plan" ? "Plan " + esc(r.planName || "") : "Pedido"}</b><span class="chip soon">Pendiente</span></div><div class="r2">${esc(r.memberName || "")} · ${fmtD((r.createdAt || "").slice(0, 10))}</div><div class="r3">${r.kind === "plan" ? "" : (r.items || []).map(i => i.qty + " x " + esc(i.name)).join(", ") + " · "}Total ${money(r.total || 0)}</div>${r.nota ? `<div class="r2">“${esc(r.nota)}”</div>` : ""}<div class="acts"><button class="act" data-act="req-do" data-id="${r.id}">${ico("pay")}Cobrar y asignar</button><button class="act wa" data-act="req-wa" data-id="${r.id}">${ico("msg")}Mensaje</button><button class="act" data-act="req-no" data-id="${r.id}">${ico("trash")}Rechazar</button></div></article>`).join("") : "";
   const cur = today().slice(0, 7);
   const items = [...S.sales.map(s => ({ k: "p", s, date: s.date || "", due: saleDue(s), total: s.total || 0 })), ...planSales().map(p => ({ k: "pl", p, date: p.date, due: p.due, total: p.total }))];
   const kinds = items.filter(i => F.salesKind === "all" || (F.salesKind === "pl" ? i.k === "pl" : i.k === "p"));
@@ -2197,11 +2296,16 @@ function penHtml() {
     ${L.length > 6 ? `<button class="link" type="button" data-act="penmore">${PEN.all ? "Ver menos" : "Ver las " + L.length}</button>` : ""}</div>`;
 }
 function updBadge() {
-  const b = document.querySelector('.tab[data-tab="panel"]'); if (!b) return;
+  const set = (tabName, n) => {
+    const b = document.querySelector('.tab[data-tab="' + tabName + '"]'); if (!b) return;
+    let d = b.querySelector(".bdg"); if (!n) { if (d) d.remove(); return; }
+    if (!d) { d = document.createElement("span"); d.className = "bdg"; b.querySelector(".pill").appendChild(d); }
+    d.textContent = n > 9 ? "9+" : String(n);
+  };
   let n = 0; try { if (ready() && can("panel")) n = pendientes().length; } catch (e) { }
-  let d = b.querySelector(".bdg"); if (!n) { if (d) d.remove(); return; }
-  if (!d) { d = document.createElement("span"); d.className = "bdg"; b.querySelector(".pill").appendChild(d); }
-  d.textContent = n > 9 ? "9+" : String(n);
+  set("panel", n);
+  let r = 0; try { if (ready()) r = S.requests.filter(x => x.status === "pendiente").length; } catch (e) { }
+  set("ventas", r);
 }
 function sheetNoPlan(cid, ms) {
   openSheet("Asistencia sin plan vigente", `<p class="hint">La asistencia quedó registrada. Mientras no les asignes o renueves el plan, aparecerá en <b>Pendientes</b> del panel.</p>
@@ -2433,7 +2537,7 @@ function setTab(t) {
   Object.keys(TITLES).forEach(k => { $("#v-" + k).hidden = k !== t; });
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.tab === t ? "page" : "false"));
   $("#title").textContent = TITLES[t];
-  const fab = $("#fab"), lab = { miembros: "Miembro", clases: "Clase", ventas: "Venta" }[t];
+  const fab = $("#fab"), lab = { miembros: "Miembro", clases: "Clase", eventos: "Evento", ventas: "Venta" }[t];
   fab.hidden = !lab; if (lab) fab.innerHTML = ico("plus", 20) + lab;
   window.scrollTo(0, 0); render();
 }
@@ -3407,6 +3511,13 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
+  "bk-att": sp => bkMark(sp, "att"), "bk-no": sp => bkMark(sp, "no"),
+  "req-do": id => { const r = get("requests", id); if (r) sheetCart(r.memberId, r); },
+  "req-no": id => sheetReqReject(id),
+  "req-wa": id => { const r = get("requests", id), m = r && get("members", r.memberId); if (!m) return; offerWA(m.id, `Hola ${first(m)}, recibimos tu solicitud ${r.ref || ""} (${r.kind === "plan" ? "plan " + r.planName : (r.items || []).map(i => i.qty + " x " + i.name).join(", ")}) por ${money(r.total || 0)}. Puedes pagar por Bre-B al ${BREB}. Cuando pagues, envíanos el comprobante por aquí y lo activamos. ¡Gracias!`, true); },
+  "new-event": () => sheetEvent(), event: id => sheetEventView(id), "event-edit": id => sheetEvent(id),
+  "event-del": id => confirmSheet("¿Cancelar este evento?", "Deja de verse en el portal de los usuarios. Las respuestas ya recibidas se conservan.", "Sí, cancelar", () => { const e = get("events", id); if (e) { persist("events", { ...e, cancelled: true }); toast("Evento cancelado"); closeSheet(); } }),
+  "ev-inv": sp => evInvite(sp),
   rc: id => rcOpen(id), "rc-cfg": () => sheetRcCfg(),
   deliver: id => { const x = get("sales", id); if (!x) return; persist("sales", { ...x, delivery: "entregado", deliveredAt: new Date().toISOString() }); toast("Pedido entregado"); },
   undeliver: id => { const x = get("sales", id); if (!x) return; const o = { ...x, delivery: "recibido" }; delete o.deliveredAt; persist("sales", o); toast("Vuelve a «por entregar»"); },
@@ -3476,7 +3587,7 @@ $("#payF").addEventListener("input", e => { const v = e.target.value.replace(/\D
 $("#monF").addEventListener("change", e => { F.mon = e.target.value; render(); });
 $("#fBtn").addEventListener("click", () => { const p = $("#fPanel"), o = p.hidden; p.hidden = !o; $("#fBtn").setAttribute("aria-expanded", String(o)); });
 $("#vBtn").addEventListener("click", () => { F.view = F.view === "compact" ? "normal" : "compact"; try { localStorage.setItem("ax_view", F.view); } catch (e) { } render(); });
-$("#fab").addEventListener("click", () => ({ miembros: () => sheetMember(), clases: () => sheetClass(), ventas: () => sheetCart() })[tab]());
+$("#fab").addEventListener("click", () => ({ miembros: () => sheetMember(), clases: () => sheetClass(), eventos: () => sheetEvent(), ventas: () => sheetCart() })[tab]());
 window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 
 /* ---------- acceso (Supabase Auth) ---------- */
