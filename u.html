@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b0b0c">
+<title>ATHLETICX · Mi cuenta</title>
+<style>
+:root{--bg:#0b0b0c;--card:#151517;--card2:#1c1c1f;--line:#2a2a2e;--tx:#f4f4f5;--mu:#a1a1aa;--ac:#d7ff3f;--ok:#4ade80;--bad:#ff6b6b;--warn:#fbbf24}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+.w{max-width:560px;margin:0 auto;padding:18px 16px 60px}
+.brand{font-weight:800;letter-spacing:.12em;font-size:15px}.brand b{color:var(--ac)}
+h1{font-size:26px;margin:6px 0 2px}h2{font-size:15px;margin:26px 0 10px;color:var(--mu);text-transform:uppercase;letter-spacing:.08em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.mu{color:var(--mu);font-size:14px}.big{font-size:30px;font-weight:800;line-height:1.1}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--card2);color:var(--mu)}
+.chip.ok{background:#12301f;color:var(--ok)}.chip.bad{background:#3a1717;color:var(--bad)}.chip.warn{background:#3a2d0c;color:var(--warn)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row b{white-space:nowrap}.row small{display:block;color:var(--mu);font-size:13px}
+.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:var(--ac)}
+button,.btn{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:11px 16px;font-weight:700;background:var(--ac);color:#111;text-decoration:none;display:inline-block}
+button.s,.btn.s{padding:8px 14px;font-size:14px}button.g{background:var(--card2);color:var(--tx);border:1px solid var(--line)}button.r{background:#3a1717;color:var(--bad)}
+button:disabled{opacity:.45;cursor:default}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid #34343a;background:var(--bg);color:#fff;font-size:20px;text-align:center;letter-spacing:.3em}
+.day{margin:16px 0 6px;font-weight:700;text-transform:capitalize}
+.slot{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.slot.mine{border-color:var(--ac)}.slot .t{font-weight:800;font-size:18px}.slot small{display:block;color:var(--mu);font-size:13px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:14px -16px 6px;padding:0 16px}.tabs button{background:var(--card);color:var(--mu);border:1px solid var(--line);white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--ac);color:#111;border-color:var(--ac)}
+.cen{text-align:center;padding:60px 10px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111;padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;max-width:90%}.toast.on{opacity:1}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="w" id="app"><div class="cen mu">Cargando…</div></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.AX_CONFIG || {}, $ = s => document.querySelector(s), app = $("#app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = n => "$ " + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const fmtD = s => { if (!s) return "—"; const d = parse(s); return d.getDate() + " " + MES[d.getMonth()] + " " + d.getFullYear(); };
+const fmtT = t => { const [h, m] = t.split(":").map(Number); return ((h % 12) || 12) + ":" + String(m || 0).padStart(2, "0") + " " + (h < 12 ? "a. m." : "p. m."); };
+const diff = (a, b) => Math.round((parse(a) - parse(b)) / 864e5);
+const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.k); toast.k = setTimeout(() => t.classList.remove("on"), 2800); };
+const ERR = { ENLACE_INVALIDO: "Este enlace no es válido. Pídele a ATHLETICX uno nuevo.", PIN_INCORRECTO: "Esos dígitos no coinciden. Revisa e intenta de nuevo.", BLOQUEADO: "Demasiados intentos. Espera 15 minutos y vuelve a intentar.",
+  RESERVAS_CERRADAS: "Las reservas en línea están cerradas por ahora.", HORARIO_INVALIDO: "Ese horario no existe.", FECHA_FUERA_DE_RANGO: "Esa fecha todavía no está disponible.", CLASE_PASADA: "Esa clase ya empezó.",
+  SIN_PLAN: "Tu plan no cubre esa fecha. Renueva o escríbenos.", CON_DEUDA: "Tienes un saldo pendiente. Ponte al día para reservar.", CLASE_LLENA: "Esa clase ya está llena.", CANCELACION_TARDIA: "Ya no se puede cancelar: faltan muy pocas horas. Escríbenos." };
+const token = new URLSearchParams(location.search).get("t") || "";
+const KP = "ax_pin_" + token.slice(0, 12);
+let sb = null, D = null, tab = "inicio", pin = "";
+try { pin = localStorage.getItem(KP) || ""; } catch (e) { }
+
+async function call(fn, args) { const { data, error } = await sb.rpc(fn, { p_token: token, p_pin: pin, ...args }); if (error) return { error: "RED" }; return data || { error: "RED" }; }
+function gate(msg) {
+  app.innerHTML = `<div class="brand">ATHLETIC<b>X</b></div><div class="card" style="margin-top:26px"><h1 style="font-size:22px">Entra a tu cuenta</h1><p class="mu">Escribe los <b>últimos 4 dígitos de tu celular</b> registrado en ATHLETICX.</p>
+  <form id="fp"><input id="pi" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" autofocus><p style="color:var(--bad);min-height:22px;margin:8px 0 0" id="pe">${esc(msg || "")}</p><button style="width:100%;margin-top:6px">Entrar</button></form></div>`;
+  $("#fp").onsubmit = e => { e.preventDefault(); pin = $("#pi").value.replace(/\D/g, ""); load(); };
+}
+async function load(silent) {
+  if (!sb) { app.innerHTML = '<div class="cen mu">No se pudo cargar. Revisa tu internet.</div>'; return; }
+  if (!token) { app.innerHTML = '<div class="cen"><div class="brand">ATHLETIC<b>X</b></div><p class="mu">Abre el enlace personal que te envió ATHLETICX.</p></div>'; return; }
+  if (!silent) app.innerHTML = '<div class="cen mu">Cargando…</div>';
+  const r = await call("portal_ver", {});
+  if (r.error === "PIN_INCORRECTO" || (r.error === "BLOQUEADO")) { try { localStorage.removeItem(KP); } catch (e) { } pin = ""; gate(ERR[r.error]); return; }
+  if (r.error === "RED") { app.innerHTML = '<div class="cen mu">No se pudo conectar. Revisa tu internet y recarga.</div>'; return; }
+  if (r.error) { app.innerHTML = `<div class="cen"><div class="brand">ATHLETIC<b>X</b></div><p class="mu">${esc(ERR[r.error] || "No se pudo abrir.")}</p></div>`; return; }
+  try { localStorage.setItem(KP, pin); } catch (e) { }
+  D = r; draw();
+}
+const sdue = s => Math.max(0, (s.total || 0) - (s.paid || 0));
+function stat(m, hoy) {
+  if (!m.expiry) return ["Sin plan", "warn", null];
+  if (m.suspended && typeof m.suspended === "object") return ["Suspendido", "warn", null];
+  const d = diff(m.expiry, hoy);
+  if (d < 0) return ["Vencido", "bad", d];
+  if (d <= 5) return [d === 0 ? "Vence hoy" : "Vence en " + d + " d", "warn", d];
+  return ["Activo", "ok", d];
+}
+function planUsed(m) { return (D.asistencias || []).filter(a => m.start && a.date >= m.start && a.date <= (m.expiry || m.start)).length; }
+function draw() {
+  const m = D.miembro, hoy = D.hoy, [st, cls, left] = stat(m, hoy), W = (D.config.whatsapp || C.WHATSAPP || "573502603341");
+  const planDue = Math.max(0, (m.price || 0) - (m.paid || 0)), prodDue = (D.ventas || []).reduce((a, s) => a + sdue(s), 0), due = planDue + prodDue;
+  const tot = m.start && m.expiry ? Math.max(1, diff(m.expiry, m.start) + 1) : 1, gone = m.start ? Math.min(tot, Math.max(0, diff(hoy, m.start) + 1)) : 0;
+  const packs = (D.ventas || []).filter(s => s.pack && s.pack.units > 0).map(s => { const used = (D.ventas || []).reduce((a, u) => a + (((u.packUse || {}).parts || []).filter(p => p.id === s.id).reduce((b, p) => b + (p.n || 0), 0)), 0); return { name: s.productName, units: s.pack.units, left: Math.max(0, s.pack.units - used), exp: s.pack.expiry, act: s.pack.expiry >= hoy }; }).filter(p => p.act && p.left > 0);
+  const wa = t => "https://wa.me/" + W + "?text=" + encodeURIComponent(t);
+  const body = {
+    inicio: `
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mu">${esc(m.planName || "Sin plan")}</span><span class="chip ${cls}">${esc(st)}</span></div>
+        <div class="big" style="margin-top:8px">${left != null && left >= 0 ? left + " días" : (m.planName ? "—" : "Sin plan")}</div><div class="mu">${m.planName ? "restantes · vence el " + fmtD(m.expiry) : "Escríbenos para activar tu plan"}</div>
+        ${m.planName ? `<div class="bar"><i style="width:${Math.round(gone / tot * 100)}%"></i></div><div class="mu">${fmtD(m.start)} → ${fmtD(m.expiry)}</div>` : ""}</div>
+      <div class="card"><div class="row"><span>Sesiones usadas en tu plan</span><b>${planUsed(m)}</b></div><div class="row"><span>Clases asistidas en total</span><b>${(D.asistencias || []).length}</b></div></div>
+      <div class="card"><div class="row"><span>${due > 0 ? "Saldo pendiente" : "Estás al día"}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : "✓"}</b></div>
+        ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div><a class="btn s" style="margin-top:10px" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + " " + (m.apellido || "") + ". Quiero ponerme al día con mi saldo de " + money(due) + ".")}">Escribir por WhatsApp</a>` : ""}</div>
+      ${packs.length ? `<h2>Mis batidos</h2>` + packs.map(p => `<div class="card"><div class="row" style="border:0;padding:0"><span>${esc(p.name)}<small>vence ${fmtD(p.exp)}</small></span><b style="color:var(--ac);font-size:22px">${p.left} de ${p.units}</b></div></div>`).join("") : ""}
+      ${st === "Vencido" || (left != null && left <= 5) ? `<a class="btn" style="width:100%;text-align:center" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Quiero renovar mi plan.")}">Renovar mi plan</a>` : ""}`,
+    reservar: agendaHtml(),
+    asistencias: `<div class="card"><div class="row" style="border:0"><span>Total de clases</span><b>${(D.asistencias || []).length}</b></div></div>` + ((D.asistencias || []).length ? `<div class="card">${D.asistencias.slice(0, 60).map(a => `<div class="row"><span>${esc(DIAS[parse(a.date).getDay()])} ${fmtD(a.date)}<small>${esc(a.name || "Clase")}</small></span><b>${fmtT(a.time)}</b></div>`).join("")}</div>` : '<p class="mu">Todavía no tienes clases registradas.</p>'),
+    cuenta: cuentaHtml(m, planDue)
+  }[tab];
+  const nres = (D.agenda || []).filter(a => a.mia && !a.cerrada).length;
+  app.innerHTML = `<div class="brand">ATHLETIC<b>X</b></div><h1>Hola, ${esc(m.nombre || "")} 👋</h1><div class="mu">Tu cuenta en ATHLETICX</div>
+    <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
+    <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
+}
+function agendaHtml() {
+  const A = (D.agenda || []).filter(a => !a.cerrada), cfg = D.config, m = D.miembro;
+  if (!cfg.activo) return '<div class="card mu">Las reservas en línea están cerradas por ahora. Escríbenos por WhatsApp.</div>';
+  let h = `<p class="mu">Reserva tu cupo. Puedes cancelar hasta ${cfg.cancelHoras} h antes.${cfg.mensaje ? " " + esc(cfg.mensaje) : ""}</p>`, last = "";
+  if (!A.length) return h + '<div class="card mu">No hay clases disponibles en estos días.</div>';
+  A.forEach(a => {
+    if (a.fecha !== last) { last = a.fecha; const d = parse(a.fecha), hoy = a.fecha === D.hoy; h += `<div class="day">${hoy ? "Hoy · " : ""}${DIAS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}</div>`; }
+    const lib = Math.max(0, a.cupo - a.reservados), full = lib === 0 && !a.mia, covered = m.start && m.expiry && a.fecha >= m.start && a.fecha <= m.expiry && !(m.suspended && typeof m.suspended === "object");
+    h += `<div class="slot ${a.mia ? "mine" : ""}"><div><span class="t">${fmtT(a.hora)}</span><small>${a.mia ? "✓ Reservaste · " : ""}${full ? "Clase llena" : lib + (lib === 1 ? " cupo libre" : " cupos libres")}</small></div>
+      ${a.mia ? `<button class="s r" data-c="${a.fecha}|${a.hora}">Cancelar</button>` : full ? '<span class="chip">Llena</span>' : !covered ? '<span class="chip warn">Sin plan</span>' : `<button class="s" data-r="${a.fecha}|${a.hora}">Reservar</button>`}</div>`;
+  });
+  return h;
+}
+function cuentaHtml(m, planDue) {
+  const V = D.ventas || [], pays = [...(m.payments || []).map(p => ({ ...p, k: p.label || "Plan" })), ...V.flatMap(s => (s.payments || []).map(p => ({ ...p, k: s.productName })))].sort((a, z) => (z.date || "").localeCompare(a.date || ""));
+  return `<h2>Mi plan</h2><div class="card"><div class="row"><span>${esc(m.planName || "Sin plan")}<small>${m.planName ? fmtD(m.start) + " → " + fmtD(m.expiry) : ""}</small></span><b>${m.planName ? money(m.price) : ""}</b></div>
+    ${m.planName ? `<div class="row"><span>Pagado</span><b>${money(m.paid)}</b></div><div class="row"><span>Debes del plan</span><b style="color:${planDue > 0 ? "var(--bad)" : "var(--ok)"}">${planDue > 0 ? money(planDue) : "Al día"}</b></div>` : ""}</div>
+    <h2>Mis compras</h2>${V.length ? `<div class="card">${V.slice(0, 40).map(s => `<div class="row"><span>${s.qty} x ${esc(s.productName)}${s.flavor ? " · " + esc(s.flavor) : ""}<small>${fmtD(s.date)}${s.packUse ? " · " + s.packUse.n + " del paquete" : ""}</small></span><b style="color:${sdue(s) > 0 ? "var(--bad)" : "var(--ok)"}">${sdue(s) > 0 ? "Debes " + money(sdue(s)) : money(s.total)}</b></div>`).join("")}</div>` : '<p class="mu">Sin compras.</p>'}
+    <h2>Mis pagos</h2>${pays.length ? `<div class="card">${pays.slice(0, 30).map(p => `<div class="row"><span>${esc(p.k)}<small>${fmtD(p.date)} · ${esc(p.method || "")}</small></span><b>${money(p.amount)}</b></div>`).join("")}</div>` : '<p class="mu">Sin pagos registrados.</p>'}
+    ${(m.history || []).length ? `<h2>Planes anteriores</h2><div class="card">${[...m.history].reverse().map(x => `<div class="row"><span>${esc(x.planName)}<small>${fmtD(x.start)} → ${fmtD(x.expiry)}</small></span><b>${money(x.price || 0)}</b></div>`).join("")}</div>` : ""}`;
+}
+app.addEventListener("click", async e => {
+  const t = e.target.closest("[data-t]"); if (t) { tab = t.dataset.t; draw(); window.scrollTo(0, 0); return; }
+  const r = e.target.closest("[data-r],[data-c]"); if (!r) return;
+  const cancel = !!r.dataset.c, [f, h] = (r.dataset.r || r.dataset.c).split("|"); r.disabled = true;
+  const x = await call(cancel ? "portal_cancelar" : "portal_reservar", { p_fecha: f, p_hora: h });
+  if (x.error) toast(ERR[x.error] || "No se pudo completar. Intenta de nuevo."); else toast(cancel ? "Reserva cancelada" : x.ya ? "Ya tenías esta reserva" : "¡Reservado! Te esperamos 💪");
+  await load(true);
+});
+(function init() {
+  if (window.supabase && C.SUPABASE_URL) sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  if (!token) { load(); return; }
+  if (!pin) gate(""); else load();
+})();
+</script></body></html>
