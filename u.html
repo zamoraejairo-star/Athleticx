@@ -46,7 +46,7 @@ const diff = (a, b) => Math.round((parse(a) - parse(b)) / 864e5);
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.k); toast.k = setTimeout(() => t.classList.remove("on"), 2800); };
 const ERR = { ENLACE_INVALIDO: "Este enlace no es válido. Pídele a ATHLETICX uno nuevo.", PIN_INCORRECTO: "Esos dígitos no coinciden. Revisa e intenta de nuevo.", BLOQUEADO: "Demasiados intentos. Espera 15 minutos y vuelve a intentar.",
   RESERVAS_CERRADAS: "Las reservas en línea están cerradas por ahora.", HORARIO_INVALIDO: "Ese horario no existe.", FECHA_FUERA_DE_RANGO: "Esa fecha todavía no está disponible.", CLASE_PASADA: "Esa clase ya empezó.",
-  SIN_PLAN: "Tu plan no cubre esa fecha. Renueva o escríbenos.", CON_DEUDA: "Tienes un saldo pendiente. Ponte al día para reservar.", CLASE_LLENA: "Esa clase ya está llena.", CANCELACION_TARDIA: "Ya no se puede cancelar: faltan muy pocas horas. Escríbenos." };
+  SIN_PLAN: "Tu plan no cubre esa fecha. Renueva o escríbenos.", CON_DEUDA: "Tienes un saldo pendiente. Ponte al día para reservar.", CLASE_LLENA: "Esa clase ya está llena.", CANCELACION_TARDIA: "Ya no se puede cancelar: solo se puede hasta 12 horas antes. Escríbenos.", ANTICIPACION: "Las reservas cierran 12 horas antes de la clase.", LIMITE_DIA: "Solo puedes reservar 2 clases por día.", SIN_SESIONES: "Ya no te quedan sesiones disponibles en tu plan.", PLAN_VENCE: "Tu plan vence antes de esa fecha. Renueva para reservar.", PLAN_NO_INICIA: "Tu plan aún no está activo en esa fecha." };
 const token = new URLSearchParams(location.search).get("t") || "";
 const KP = "ax_pin_" + token.slice(0, 12);
 let sb = null, D = null, tab = "inicio", pin = "";
@@ -107,13 +107,13 @@ function draw() {
 function agendaHtml() {
   const A = (D.agenda || []).filter(a => !a.cerrada), cfg = D.config, m = D.miembro;
   if (!cfg.activo) return '<div class="card mu">Las reservas en línea están cerradas por ahora. Escríbenos por WhatsApp.</div>';
-  let h = `<p class="mu">Reserva tu cupo. Puedes cancelar hasta ${cfg.cancelHoras} h antes.${cfg.mensaje ? " " + esc(cfg.mensaje) : ""}</p>`, last = "";
+  let h = `<p class="mu">Reserva hasta ${cfg.anticipacion || 12} h antes de la clase (máx. ${cfg.maxDia || 2} por día). Puedes cancelar hasta ${cfg.cancelHoras} h antes.${m.sesiones && m.sesiones.incl != null ? ` Te quedan <b>${m.sesiones.restantes}</b> de ${m.sesiones.incl} sesiones de tu plan.` : ""}${cfg.mensaje ? " " + esc(cfg.mensaje) : ""}</p>`, last = "";
   if (!A.length) return h + '<div class="card mu">No hay clases disponibles en estos días.</div>';
   A.forEach(a => {
     if (a.fecha !== last) { last = a.fecha; const d = parse(a.fecha), hoy = a.fecha === D.hoy; h += `<div class="day">${hoy ? "Hoy · " : ""}${DIAS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}</div>`; }
     const lib = Math.max(0, a.cupo - a.reservados), full = lib === 0 && !a.mia, covered = m.start && m.expiry && a.fecha >= m.start && a.fecha <= m.expiry && !(m.suspended && typeof m.suspended === "object");
     h += `<div class="slot ${a.mia ? "mine" : ""}"><div><span class="t">${fmtT(a.hora)}</span><small>${a.mia ? "✓ Reservaste · " : ""}${full ? "Clase llena" : lib + (lib === 1 ? " cupo libre" : " cupos libres")}</small></div>
-      ${a.mia ? `<button class="s r" data-c="${a.fecha}|${a.hora}">Cancelar</button>` : full ? '<span class="chip">Llena</span>' : !covered ? '<span class="chip warn">Sin plan</span>' : `<button class="s" data-r="${a.fecha}|${a.hora}">Reservar</button>`}</div>`;
+      ${a.mia ? (a.limite ? '<span class="chip">Reservada</span>' : `<button class="s r" data-c="${a.fecha}|${a.hora}">Cancelar</button>`) : a.limite ? '<span class="chip">Cerrada</span>' : full ? '<span class="chip">Llena</span>' : !covered ? '<span class="chip warn">Sin plan</span>' : `<button class="s" data-r="${a.fecha}|${a.hora}">Reservar</button>`}</div>`;
   });
   return h;
 }
