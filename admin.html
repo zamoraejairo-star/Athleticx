@@ -908,9 +908,6 @@ function sheetRenew(id) {
   <form id="f">
     ${cont ? `<p class="hint">Su plan actual vence el <b>${fmtD(m.expiry)}</b>. Se propone iniciar ese día.</p>` : ""}
     ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? cur.price : "", carry: oldDue })}
-    <label class="fld"><span>Sesiones incluidas (opcional)</span><input id="pSes" inputmode="numeric" placeholder="Vacío = sin tope" value="${p && p.sesiones ? p.sesiones : ""}"></label>
-    <p class="hint">Si lo llenas, en el portal el usuario solo podrá reservar hasta ese número de sesiones dentro de la vigencia de su plan.</p>
-    <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden solicitarlo desde su enlace. Apágalo para planes internos, de cortesía o de prueba.</span></span><input type="checkbox" id="pPortal" ${p && p.hidePortal ? "" : "checked"}></label>
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
@@ -1536,6 +1533,9 @@ function sheetPlan(id) {
       <label class="fld"><span>Precio</span><input id="pPr" inputmode="numeric" required value="${p ? p.price : ""}"></label>
       <label class="fld"><span>Duración</span><div class="inl"><input id="pQ" inputmode="numeric" value="${p ? p.qty : 1}" style="max-width:80px"><select id="pU"><option value="d" ${p && p.unit === "d" ? "selected" : ""}>días</option><option value="m" ${!p || p.unit === "m" ? "selected" : ""}>meses</option></select></div></label>
     </div>
+    <label class="fld"><span>Sesiones incluidas (opcional)</span><input id="pSes" inputmode="numeric" placeholder="Vacío = sin tope" value="${p && p.sesiones ? p.sesiones : ""}"></label>
+    <p class="hint">Si lo llenas, en el portal el usuario solo podrá reservar hasta ese número de sesiones dentro de la vigencia de su plan.</p>
+    <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden solicitarlo desde su enlace. Apágalo para planes internos, de cortesía o de prueba.</span></span><input type="checkbox" id="pPortal" ${p && p.hidePortal ? "" : "checked"}></label>
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button></div>
     ${p ? '<button type="button" class="link danger" id="pDel">Eliminar plan</button>' : ""}
