@@ -574,6 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
+  "link-sent": "miembros",
   "class-none": "clases",
   "new-event": "clases", "event-edit": "clases", "event-del": "clases", "ev-inv": "clases", "req-do": "ventas", "req-no": "ventas", "req-wa": "ventas", "bk-att": "clases", "bk-no": "clases",
   rc: "ventas", "rc-cfg": "owner", pay: "pagos", salepay: "pagos", renew: "planes", sale: "ventas", "new-sale": "ventas", edit: "miembros", "new-member": "miembros",
@@ -1077,6 +1078,7 @@ function sheetSale(mid) {
 
 /* ---------- venta combinada: varios productos + plan en una sola ventana ---------- */
 const newToken = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const LINK_FROM = "2026-12-14";
 const portalUrl = m => (AX_CFG.URL_PUBLICA || location.href.replace(/[^/]*$/, "")) + "u.html?t=" + m.portalToken;
 function sheetPortal(id) {
   const m = get("members", id); if (!m) return;
@@ -1084,11 +1086,14 @@ function sheetPortal(id) {
   const url = portalUrl(m), d = digits(m.phone), pin = d.length >= 4 ? d.slice(-4) : "";
   openSheet("Enlace personal de " + (m.nombre || "miembro"), `
     <p class="hint">Es el enlace privado de ${esc(fullName(m))}: ahí ve su plan, asistencias, lo que debe y reserva clases. ${pin ? "Para entrar le pide los <b>últimos 4 dígitos de su celular</b> (" + esc(pin) + ")." : "Este miembro no tiene celular registrado, así que entra sin PIN."}</p>
+    <p class="hint" style="margin-top:0"><b>${m.linkSentAt ? "✓ Enlace enviado el " + fmtD(m.linkSentAt) : "Enlace aún sin enviar"}</b> · <button class="link" type="button" id="pMark" style="display:inline">${m.linkSentAt ? "Marcar como pendiente" : "Marcar como enviado"}</button></p>
     <label class="fld"><span>Enlace</span><input id="pLink" readonly value="${esc(url)}"></label>
     <div class="btns"><button class="btn primary" type="button" id="pCopy">Copiar enlace</button><button class="btn" type="button" id="pWa">${ico("wa", 18)} Enviar por WhatsApp</button></div>
     <button class="link danger" type="button" id="pNew">Generar un enlace nuevo (el anterior deja de funcionar)</button>`, b => {
-    $("#pCopy", b).onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); } catch (e) { $("#pLink", b).select(); toast("Selecciona y copia el enlace"); } };
-    $("#pWa", b).onclick = () => { offerWA.doc = null; offerWA(m.id, `Hola ${first(m)}, este es tu enlace personal de ${GYM}: ${url}\n\nEntras con los últimos 4 dígitos de tu celular. Ahí ves tu plan, tus asistencias y tu saldo, y puedes reservar tus clases.`, true); };
+    const sent = () => { const c = get("members", id); if (c && !c.linkSentAt) persist("members", { ...c, linkSentAt: today() }); };
+    $("#pMark", b).onclick = () => { ACT["link-sent"](id); sheetPortal(id); };
+    $("#pCopy", b).onclick = async () => { sent(); try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); } catch (e) { $("#pLink", b).select(); toast("Selecciona y copia el enlace"); } };
+    $("#pWa", b).onclick = () => { sent(); offerWA.doc = null; offerWA(m.id, `Hola ${first(m)}, este es tu enlace personal de ${GYM}: ${url}\n\nEntras con los últimos 4 dígitos de tu celular. Ahí ves tu plan, tus asistencias y tu saldo, y puedes reservar tus clases.`, true); };
     $("#pNew", b).onclick = () => confirmSheet("¿Generar enlace nuevo?", "El enlace anterior de esta persona dejará de funcionar. Tendrás que enviarle el nuevo.", "Sí, generar", () => { const c = get("members", id); c.portalToken = newToken(); persist("members", c); sheetPortal(id); });
   });
 }
@@ -2299,7 +2304,10 @@ function pendientes() {
   S.members.forEach(m => packsOf(m.id).forEach(x => { if (x.active && x.left > 0 && diffDays(x.expiry, t) <= 5) add(x.sale, "sales", x.id, "pkv:" + x.id, 2, `Paquete de batidos por vencer: ${fullName(m)}`, `Le quedan ${x.left} de ${x.units}; vence ${fmtD(x.expiry)}. Avísale para que los use.`, [["Enviar mensaje", "wa", m.id]], "Vence", "1" + x.expiry); }));
   // semanales: cobros y evaluaciones
   if (labOk()) { const por = new Set(S.members.filter(labDue).map(m => m.id)).size; if (por) add(null, "", "", "lab:" + mon(t), 3, `${por} ${por === 1 ? "usuario" : "usuarios"} por evaluar en su ciclo`, "Evaluaciones físicas pendientes en ATHLETICX LAB.", [["Ver lista", "lab-list", "abiertas"]], "LAB"); }
-  const GR = { Clase: 0, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
+  // enlace personal: quien asistió desde LINK_FROM y aún no tiene el enlace enviado
+  const lastAtt = {}; S.sessions.forEach(c => { if (c.date >= LINK_FROM && c.date <= t) (c.attendees || []).forEach(id => { if (!lastAtt[id] || c.date > lastAtt[id]) lastAtt[id] = c.date; }); });
+  Object.entries(lastAtt).forEach(([id, d]) => { const m = get("members", id); if (!m || m.linkSentAt) return; add(m, "members", id, "lnk:" + id, 2, "Enviar enlace personal a " + fullName(m), `Asistió el ${fmtD(d)} y aún no le has enviado su enlace personal (plan, asistencias, saldo y reservas).`, [["Enviar enlace", "portal", id], ["Ya se lo envié", "link-sent", id]], "Enlace"); });
+  const GR = { Clase: 0, Enlace: 0.5, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
   return out.sort((a, z) => a.sev - z.sev || (GR[a.tag] ?? 9) - (GR[z.tag] ?? 9) || String(a.ord).localeCompare(String(z.ord), "es"));
 }
 function penHtml() {
@@ -3528,6 +3536,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
+  "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
   "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },
   "bk-att": sp => bkMark(sp, "att"), "bk-no": sp => bkMark(sp, "no"),
   "req-do": id => { const r = get("requests", id); if (r) sheetCart(r.memberId, r); },
