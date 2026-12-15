@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b0b0c">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#07070c">
 <title>ATHLETICX · Mi cuenta</title>
 <style>
 :root{--bg:#0b0b0c;--card:#151517;--card2:#1c1c1f;--line:#2a2a2e;--tx:#f4f4f5;--mu:#a1a1aa;--ac:#d7ff3f;--ok:#4ade80;--bad:#ff6b6b;--warn:#fbbf24}
@@ -28,12 +28,13 @@ input{width:100%;padding:14px;border-radius:12px;border:1px solid #34343a;backgr
 .tabs button[aria-pressed=true]{background:var(--ac);color:#111;border-color:var(--ac)}
 .cen{text-align:center;padding:60px 10px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111;padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;max-width:90%}.toast.on{opacity:1}
 [hidden]{display:none!important}
-</style></head><body>
+</style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap"><link rel="stylesheet" href="liquid-u.css"></head><body>
 <div class="w" id="app"><div class="cen mu">Cargando…</div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="logo.js"></script>
+<script>document.documentElement.style.setProperty("--logo","url("+window.AX_LOGO+")")</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 "use strict";
