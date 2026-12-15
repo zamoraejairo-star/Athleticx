@@ -577,7 +577,7 @@ const PERM_OF = {
   "link-sent": "miembros",
   "class-none": "clases",
   "new-event": "clases", "event-edit": "clases", "event-del": "clases", "ev-inv": "clases", "req-do": "ventas", "req-no": "ventas", "req-wa": "ventas", "bk-att": "clases", "bk-no": "clases",
-  rc: "ventas", "rc-cfg": "owner", pay: "pagos", salepay: "pagos", renew: "planes", sale: "ventas", "new-sale": "ventas", edit: "miembros", "new-member": "miembros",
+  rc: "ventas", "rc-cfg": "owner", "plan-del": "planes", pay: "pagos", salepay: "pagos", renew: "planes", sale: "ventas", "new-sale": "ventas", edit: "miembros", "new-member": "miembros",
   "new-class": "clases", deliver: "ventas", undeliver: "ventas", restock: "catalogo", slotmk: "clases", attend: "clases", saledel: "eliminar", paysheet: "eliminar", paydel: "eliminar", "new-plan": "catalogo", "plan-edit": "catalogo", "new-prod": "catalogo", "new-packs": "catalogo", portal: "miembros", "class-bk": "clases", "export-json": "owner", "import-json": "owner", logout: "", "prod-edit": "catalogo",
   "demo-load": "owner", "demo-clear": "owner", "staff-edit": "owner", bulk: "owner", campaign: "owner", "lab-form": "owner", "lab-view": "owner", "lab-new": "owner", "lab-skip": "owner", "lab-evo": "owner", "lab-gen": "owner", "plan-manage": "planes", discount: "pagos", "lab-list": "owner", "lab-open": "owner", "lab-report": "owner", "lab-pdf": "owner", payday: "miembros", backup: "panel", "export-full": "panel", "export-cobro": "panel", summary: "panel", drill: "panel", "class-att": "clases", "class-edit": "clases", "class-notify": "clases", "class-del": "eliminar"
 };
@@ -912,7 +912,7 @@ function sheetRenew(id) {
     <p class="hint">Si lo llenas, en el portal el usuario solo podrá reservar hasta ese número de sesiones dentro de la vigencia de su plan.</p>
     <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden solicitarlo desde su enlace. Apágalo para planes internos, de cortesía o de prueba.</span></span><input type="checkbox" id="pPortal" ${p && p.hidePortal ? "" : "checked"}></label>
     <p class="err" id="err"></p>
-    <div class="btns"><button class="btn primary" type="submit">Guardar plan</button></div>
+    <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
     const read = bindPlan(b, oldDue);
     $("#f", b).onsubmit = e => {
@@ -923,6 +923,33 @@ function sheetRenew(id) {
       const renew = !!m.planName;
       applyPlan(m, pv); persist("members", m);
       afterAction(m.id, MSG.plan(m, renew), renew ? "Plan renovado" : "Plan asignado", "c:" + m.id);
+    };
+  });
+}
+
+/* ---------- eliminar el plan asignado (sin perder el rastro) ---------- */
+function sheetPlanDel(id) {
+  const m = get("members", id); if (!m || !m.planName) { toast("Este miembro no tiene plan asignado."); return; }
+  const prev = (m.history || []).slice(-1)[0], due = planDue(m), ses = planUsed(m);
+  const pays = (m.payments || []).filter(x => x.label === "Plan " + m.planName && (!m.soldOn || x.date >= m.soldOn));
+  const payTot = pays.reduce((a, x) => a + (x.amount || 0), 0);
+  openSheet("Eliminar plan asignado", `
+    <div class="card"><b>${esc(m.planName)}</b><div class="msub">${fmtD(m.start)} → ${fmtD(m.expiry)} · valor ${money(m.price || 0)} · pagado ${money(m.paid || 0)}${due > 0 ? " · <b>debe " + money(due) + "</b>" : ""}</div></div>
+    <p class="hint">Úsalo cuando el plan se asignó o renovó por error, o el usuario nunca vino ni renovó. ${due > 0 ? `Se quita también la deuda de <b>${money(due)}</b> de este plan.` : ""} ${prev ? `Se <b>restaura el plan anterior</b>: ${esc(prev.planName)} (${fmtD(prev.start)} → ${fmtD(prev.expiry)}${(prev.price || 0) - (prev.paid || 0) > 0 ? ", con su saldo de " + money(prev.price - prev.paid) : ""}).` : "El miembro queda <b>sin plan</b>."}</p>
+    ${ses ? `<p class="hint">Tiene <b>${ses}</b> ${ses === 1 ? "clase asistida" : "clases asistidas"} dentro de este plan; las asistencias no se borran.</p>` : ""}
+    ${payTot > 0 ? `<label class="card toggle"><span><b>También anular los pagos de este plan (${money(payTot)})</b><br><span class="muted" style="font-size:13px">Déjalo apagado si ese dinero sí lo recibiste: queda registrado en los pagos del miembro. Enciéndelo solo si lo devolviste o fue un registro errado.</span></span><input type="checkbox" id="dPay"></label>` : ""}
+    <p class="hint">El plan eliminado queda guardado en la ficha del miembro como constancia.</p>
+    <div class="btns"><button class="btn danger" type="button" id="dGo">Eliminar plan</button><button class="link" type="button" data-act="detail" data-id="${m.id}">Cancelar</button></div>`, b => {
+    $("#dGo", b).onclick = () => {
+      const c = get("members", id), o = { ...c }, dPay = $("#dPay", b) && $("#dPay", b).checked;
+      const snap = { planName: c.planName, planId: c.planId, start: c.start, expiry: c.expiry, price: c.price || 0, paid: c.paid || 0, sessions: planUsed(c), soldOn: c.soldOn || null, removedOn: today(), paysAnnulled: !!dPay, payments: pays };
+      o.removedPlans = [...(c.removedPlans || []), snap];
+      if (dPay) { const ids = new Set(pays.map(x => x.id)); o.payments = (c.payments || []).filter(x => !ids.has(x.id)); }
+      const dis = (c.discounts || []).filter(x => x.label === "Plan " + c.planName && x.date === c.soldOn); if (dis.length) { const ids = new Set(dis.map(x => x.id)); o.discounts = (c.discounts || []).filter(x => !ids.has(x.id)); snap.discounts = dis; }
+      const h = [...(c.history || [])], last = h.pop();
+      if (last) { o.history = h; o.planName = last.planName; o.start = last.start; o.expiry = last.expiry; o.price = last.price || 0; o.paid = last.paid || 0; if (last.soldOn) o.soldOn = last.soldOn; else delete o.soldOn; const pl = S.plans.find(q => q.name === last.planName); if (pl) o.planId = pl.id; }
+      else { ["planId", "planName", "start", "expiry", "price", "paid", "soldOn", "suspended"].forEach(k => delete o[k]); }
+      persist("members", o); toast("Plan eliminado"); sheetDetail ? sheetDetail(id) : closeSheet();
     };
   });
 }
@@ -1653,6 +1680,7 @@ function sheetDetail(id, tab, fresh) {
       <button class="act" data-act="sale" data-id="${m.id}">${ico("sale")}Vender</button>
       <button class="act wa" data-act="wa" data-id="${m.id}">${ico("msg")}Mensaje</button>
     </div>
+    ${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}" style="margin:2px 0 8px">Eliminar plan asignado</button>` : ""}
     <button class="link" type="button" data-act="card" data-id="${m.id}" style="margin:2px 0 8px">Credencial de miembro (imagen)</button>
     <button class="link" type="button" data-act="portal" data-id="${m.id}" style="margin:2px 0 8px">Enlace personal (portal del usuario)</button>
     <div class="tchips">${[["datos", "Datos"], ["com", "Gestión comercial"], ["lab", "ATHLETICX LAB"]].map(([k, l]) => `<button class="fchip" type="button" data-nb data-act="dtab" data-id="${id}:${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
@@ -3564,7 +3592,7 @@ const ACT = {
   bulk: () => sheetBulk(), campaign: id => sheetCampaign(id),
   dtab: sp => { const i = sp.lastIndexOf(":"); sheetDetail(sp.slice(0, i), sp.slice(i + 1)); },
   "lab-form": id => sheetLabForm(id), "lab-view": id => sheetLabView(id), "lab-new": id => sheetLabNew(id), "lab-skip": id => sheetLabSkip(id), "lab-evo": id => sheetLabEvo(id), "lab-gen": id => labGen(id), "plan-manage": id => sheetPlanManage(id), "lab-list": p => sheetLabList(p), "lab-open": id => sheetDetail(id, "lab", true), "lab-report": id => sheetLabReport(id), "lab-pdf": id => labDownload(id, false),
-  pay: id => sheetPay(id), renew: id => sheetRenew(id), wa: id => offerWA(id, remindMsg(get("members", id)), true),
+  "plan-del": id => sheetPlanDel(id), pay: id => sheetPay(id), renew: id => sheetRenew(id), wa: id => offerWA(id, remindMsg(get("members", id)), true),
   sale: id => sheetCart(id), detail: id => sheetDetail(id), edit: id => sheetMember(id),
   "new-member": () => sheetMember(), "new-plan": () => sheetPlan(), "new-class": () => sheetClass(), "new-sale": () => sheetCart(), "new-prod": () => sheetProduct(), "new-packs": () => sheetPacks(), portal: id => sheetPortal(id),
   "class-bk": id => { const c = get("sessions", id); if (!c) return; c.attendees = [...new Set([...(c.attendees || []), ...(c.booked || [])])]; persist("sessions", c); toast("Reservas marcadas como asistentes"); sheetClassView(id); },
