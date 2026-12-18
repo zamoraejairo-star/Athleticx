@@ -574,6 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
+  paym: "planes",
   "link-sent": "miembros",
   "class-none": "clases",
   "new-event": "clases", "event-edit": "clases", "event-del": "clases", "ev-inv": "clases", "req-do": "ventas", "req-no": "ventas", "req-wa": "ventas", "bk-att": "clases", "bk-no": "clases",
@@ -781,7 +782,7 @@ function planBlock({ planId = "", start = today(), price = "", paid = "", carry 
     ${carry > 0 ? `<label class="opt"><input type="checkbox" id="pCarry" checked><span class="o-l">Sumar el saldo anterior de ${money(carry)} al nuevo plan</span></label>` : ""}
     <div class="row2">
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="pPaid" inputmode="numeric" placeholder="0" value="${paid}"><button type="button" class="btn sm" id="pAll">Todo</button></div></label>
-      <label class="fld"><span>Medio de pago</span><select id="pMethod"><option>Efectivo</option><option>Nequi</option><option>Daviplata</option><option>Transferencia</option><option>Tarjeta</option></select></label>
+      <label class="fld"><span>Medio de pago</span><select id="pMethod">${methodOpts()}</select></label>
     </div>
     <p class="hint" id="pPrev"></p>
   </div>`;
@@ -970,7 +971,7 @@ function sheetPay(mid, pre) {
     <button class="link" type="button" id="aDisc" style="padding:2px 0 10px;text-align:left">Aplicar descuento a este saldo</button>
     <div class="row2">
       <label class="fld"><span>Monto</span><div class="inl"><input id="aAmt" inputmode="numeric" value="${sel.due}"><button type="button" class="btn sm" id="aAll">Todo</button></div></label>
-      <label class="fld"><span>Medio de pago</span><select id="aMethod"><option>Efectivo</option><option>Nequi</option><option>Daviplata</option><option>Transferencia</option><option>Tarjeta</option></select></label>
+      <label class="fld"><span>Medio de pago</span><select id="aMethod">${methodOpts()}</select></label>
     </div>
     <div class="fld"><span>Fecha en que pagó</span>
       <div class="inl"><input type="date" id="aDate" value="${today()}" max="${today()}"><button type="button" class="btn sm" id="aD0">Hoy</button><button type="button" class="btn sm" id="aD1">Ayer</button></div></div>
@@ -1031,7 +1032,7 @@ function sheetSale(mid) {
     <p class="tot" id="sT"></p>
     <div class="row2">
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="sPaid" inputmode="numeric" placeholder="0"><button type="button" class="btn sm" id="sAll">Todo</button></div></label>
-      <label class="fld"><span>Medio de pago</span><select id="sMeth"><option>Efectivo</option><option>Nequi</option><option>Daviplata</option><option>Transferencia</option><option>Tarjeta</option></select></label>
+      <label class="fld"><span>Medio de pago</span><select id="sMeth">${methodOpts()}</select></label>
     </div>
     <p class="hint">Si deja el pago en 0, la venta queda pendiente de cobro (a crédito). Lo que pague ahora se registra con la fecha de la venta.</p>
     <p class="err" id="err"></p>
@@ -1121,6 +1122,31 @@ function sheetPortal(id) {
     $("#pNew", b).onclick = () => confirmSheet("¿Generar enlace nuevo?", "El enlace anterior de esta persona dejará de funcionar. Tendrás que enviarle el nuevo.", "Sí, generar", () => { const c = get("members", id); c.portalToken = newToken(); persist("members", c); sheetPortal(id); });
   });
 }
+const PAY_DEF = ["Efectivo", "Nequi", "Daviplata", "Transferencia", "Tarjeta"];
+const payMethods = () => { const d = get("settings", "pay"); return d && Array.isArray(d.methods) && d.methods.length ? d.methods : PAY_DEF; };
+const methodOpts = sel => { const l = payMethods(), all = sel && !l.includes(sel) ? [...l, sel] : l; return all.map(x => `<option${x === sel ? " selected" : ""}>${esc(x)}</option>`).join(""); };
+const savePay = l => persist("settings", { id: "pay", methods: l });
+function sheetPayMethods() {
+  const l = [...payMethods()];
+  openSheet("Formas de pago", `
+    <p class="hint">Estas son las opciones que aparecen al cobrar. Cambiarlas <b>no modifica</b> ningún pago ya registrado: cada venta y cada pago conservan la forma de pago con la que se hizo, aunque después la quites o le cambies el nombre.</p>
+    <div id="pmList"></div>
+    <div class="row2" style="margin-top:10px"><label class="fld" style="margin:0"><span>Agregar forma de pago</span><input id="pmNew" placeholder="Ej: Bre-B, Datáfono"></label><button class="btn primary" type="button" id="pmAdd" style="align-self:end">Agregar</button></div>
+    <p class="err" id="err"></p>
+    <div class="btns"><button class="link" type="button" id="pmReset">Restablecer las 5 de origen</button></div>`, b => {
+    const draw = () => { $("#pmList", b).innerHTML = l.map((x, i) => `<div class="pfx" style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><input data-pm="${i}" value="${esc(x)}" style="flex:1"><button class="ibtn" type="button" data-pu="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button class="ibtn" type="button" data-pd="${i}" ${i === l.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button><button class="ibtn" type="button" data-px="${i}" aria-label="Quitar">✕</button></div>`).join(""); };
+    const save = () => { savePay(l); draw(); };
+    const err = t => { $("#err", b).textContent = t || ""; };
+    draw();
+    b.addEventListener("change", e => { const i = e.target.dataset.pm; if (i == null) return; const v = e.target.value.trim(); if (!v) { err("El nombre no puede quedar vacío."); draw(); return; } if (l.some((x, k) => k != i && x.toLowerCase() === v.toLowerCase())) { err("Ya existe una forma de pago con ese nombre."); draw(); return; } err(); l[i] = v; save(); toast("Guardado"); });
+    b.addEventListener("click", e => { const g = a => e.target.closest("[" + a + "]"); let el;
+      if ((el = g("data-pu"))) { const i = +el.dataset.pu; [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(); }
+      else if ((el = g("data-pd"))) { const i = +el.dataset.pd; [l[i + 1], l[i]] = [l[i], l[i + 1]]; save(); }
+      else if ((el = g("data-px"))) { if (l.length <= 1) { err("Debe quedar al menos una forma de pago."); return; } err(); l.splice(+el.dataset.px, 1); save(); toast("Quitada. Los pagos anteriores no cambian."); } });
+    $("#pmAdd", b).onclick = () => { const v = $("#pmNew", b).value.trim(); if (!v) return; if (l.some(x => x.toLowerCase() === v.toLowerCase())) { err("Ya existe esa forma de pago."); return; } err(); l.push(v); $("#pmNew", b).value = ""; save(); toast("Agregada"); };
+    $("#pmReset", b).onclick = () => { l.splice(0, l.length, ...PAY_DEF); err(); save(); };
+  });
+}
 const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 5, bloquearDeuda: false, ...(get("settings", "portal") || {}) });
 function savePcfg(patch) { persist("settings", { id: "portal", ...pcfg(), ...patch }); toast("Guardado"); }
 async function exportJson() {
@@ -1177,7 +1203,7 @@ function sheetCart(mid, req) {
     <div class="card" id="cSum"></div>
     <div class="row2">
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="cPaid" inputmode="numeric" placeholder="0"><button type="button" class="btn sm" id="cAll">Todo</button></div></label>
-      <label class="fld"><span>Medio de pago</span><select id="cMeth"><option>Efectivo</option><option>Nequi</option><option>Daviplata</option><option>Transferencia</option><option>Tarjeta</option></select></label>
+      <label class="fld"><span>Medio de pago</span><select id="cMeth">${methodOpts()}</select></label>
     </div>
     <p class="hint" id="cH">Lo que pague se aplica primero al plan y luego a los productos, en orden. Lo que falte queda como saldo pendiente en su ficha.</p>
     <p class="err" id="err"></p>
@@ -2037,6 +2063,7 @@ function drawCatalog() {
     <label class="card toggle"><span><b>Ofrecer WhatsApp tras cada movimiento</b><br><span class="muted" style="font-size:13px">Abre un mensaje listo en español después de agregar un plan, un pago o una venta.</span></span><input type="checkbox" id="waToggle" ${waOn() ? "checked" : ""}></label>
     <div class="card">${waSelHtml()}</div>
     <div class="card"><label class="fld" style="margin:0"><span>Vista de la aplicación</span><select id="viewSel">${VIEWS.map(([k, l]) => `<option value="${k}" ${viewPref() === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><p class="hint" style="margin:6px 0 0">Automática usa la de computador en pantallas anchas. También puedes cambiarla con el botón de arriba.</p></div>
+    <div class="card"><b>Formas de pago</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Agrega, renombra, ordena o quita las opciones al cobrar (hoy: ${esc(payMethods().join(", "))}). Los pagos ya registrados no cambian.</p><button class="btn" type="button" data-act="paym">Editar formas de pago</button></div>
     <div class="card"><b>Seguimiento de inasistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Aparece en el Panel. Cuenta solo días en que hubo clases.</p>
       <label class="fld"><span>Días de clases sin venir</span><select id="ausN">${[1, 2, 3, 4, 5, 7].map(n => `<option value="${n}" ${ausN() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <label class="fld"><span>Mensaje ({nombre}, {plan}, {vence})</span><textarea id="ausTpl" rows="3">${esc(ausTpl())}</textarea></label></div>
@@ -3566,6 +3593,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
+  paym: () => sheetPayMethods(),
   "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
   "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },
   "bk-att": sp => bkMark(sp, "att"), "bk-no": sp => bkMark(sp, "no"),
