@@ -1,36 +1,36 @@
 /* ATHLETICX · estilo "liquid glass" (portal del usuario) */
-:root:root:root{--bg:#07070c;--card:rgba(255,255,255,.075);--card2:rgba(255,255,255,.1);--line:rgba(255,255,255,.14);--tx:#f5f6fb;--mu:#a6abc2;--ac:#B8FF2C;--ok:#6BF2A5;--bad:#FF6B9A;--warn:#FFD84A;
-  --gl-blur:blur(26px) saturate(185%);--gl-hi:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.05),inset 1px 0 0 rgba(255,255,255,.08);--gl-sh:0 14px 34px -12px rgba(0,0,0,.6);
-  --sig:linear-gradient(90deg,#2EA8FF,#B8FF2C 30%,#F6F200 55%,#FF2E9A 78%,#8B5CFF);color-scheme:dark}
-html{background:#07070c}
+:root:root:root{--bg:#f3f5fb;--card:rgba(255,255,255,.66);--card2:rgba(255,255,255,.85);--line:rgba(25,35,70,.12);--tx:#141824;--mu:#5d647a;--ac:#4C8F00;--ok:#0E9F57;--bad:#D81E5B;--warn:#B45309;
+  --gl-blur:blur(26px) saturate(185%);--gl-hi:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35),0 0 0 .5px rgba(25,35,70,.08);--gl-sh:0 14px 34px -14px rgba(40,55,110,.28);
+  --sig:linear-gradient(90deg,#2EA8FF,#B8FF2C 30%,#F6F200 55%,#FF2E9A 78%,#8B5CFF);color-scheme:light}
+html{background:#f3f5fb}
 body{background:transparent;font-family:"Montserrat",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:500;-webkit-font-smoothing:antialiased;min-height:100vh}
 body::after{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
-  background:radial-gradient(48% 38% at 8% 4%,rgba(46,168,255,.42),transparent 70%),radial-gradient(42% 34% at 96% 14%,rgba(139,92,255,.38),transparent 70%),
-  radial-gradient(46% 36% at 90% 92%,rgba(255,46,154,.30),transparent 70%),radial-gradient(40% 32% at 4% 88%,rgba(184,255,44,.20),transparent 70%),#07070c}
+  background:radial-gradient(48% 38% at 8% 4%,rgba(46,168,255,.30),transparent 70%),radial-gradient(42% 34% at 96% 14%,rgba(139,92,255,.24),transparent 70%),
+  radial-gradient(46% 36% at 90% 92%,rgba(255,46,154,.18),transparent 70%),radial-gradient(40% 32% at 4% 88%,rgba(184,255,44,.34),transparent 70%),#f3f5fb}
 .brand{display:flex;align-items:center;gap:10px;font:800 14px "Montserrat",sans-serif;letter-spacing:.22em}
-.brand::before{content:"";width:34px;height:34px;border-radius:50%;background:var(--logo,none) center/cover;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 18px rgba(184,255,44,.4);flex:none}
-.brand b{color:var(--ac)}
+.brand::before{content:"";width:34px;height:34px;border-radius:50%;background:var(--logo,none) center/cover;box-shadow:0 0 0 1px rgba(25,35,70,.15),0 4px 14px rgba(46,168,255,.35);flex:none}
+.brand b{color:#4C8F00}
 h1{font:800 26px/1.1 "Montserrat",sans-serif;letter-spacing:-.015em}
 h2{font:700 12px "Montserrat",sans-serif;letter-spacing:.18em}
 .big{font-weight:800;letter-spacing:-.02em}
 .card,.slot,.tabs button,input{-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
 .card{border-radius:26px;border:1px solid var(--line);box-shadow:var(--gl-hi),var(--gl-sh)}
 .slot{border-radius:20px;box-shadow:var(--gl-hi)}
-.slot.mine{border-color:rgba(184,255,44,.7);background:rgba(184,255,44,.1)}
+.slot.mine{border-color:rgba(100,170,0,.7);background:rgba(184,255,44,.28)}
 .slot .t{font:800 18px "Montserrat",sans-serif}
-.row{border-bottom-color:rgba(255,255,255,.1)}
-.chip{border:1px solid rgba(255,255,255,.1)}
-.chip.ok{background:rgba(107,242,165,.15)}.chip.bad{background:rgba(255,46,154,.17)}.chip.warn{background:rgba(246,242,0,.14)}
-.bar{background:rgba(255,255,255,.1);height:12px;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+.row{border-bottom-color:rgba(25,35,70,.08)}
+.chip{border:1px solid rgba(25,35,70,.08)}
+.chip.ok{background:rgba(14,159,87,.13)}.chip.bad{background:rgba(216,30,91,.12)}.chip.warn{background:rgba(245,158,11,.17)}
+.bar{background:rgba(25,35,70,.1);height:12px;box-shadow:inset 0 1px 2px rgba(25,35,70,.15)}
 .bar i{background:var(--sig);box-shadow:0 0 12px rgba(184,255,44,.5)}
 button,.btn{border-radius:99px;background:linear-gradient(180deg,#D4FF6B,#B8FF2C 55%,#9EEA10);color:#0a0a10;border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 10px 24px -8px rgba(184,255,44,.55);font-weight:700;transition:transform .12s}
 button:active,.btn:active{transform:scale(.97)}
-button.g,.btn.g{background:rgba(255,255,255,.1);color:var(--tx);border:1px solid rgba(255,255,255,.2);box-shadow:var(--gl-hi);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
-button.r{background:rgba(255,46,154,.18);color:var(--bad);border:1px solid rgba(255,107,154,.4);box-shadow:var(--gl-hi)}
-input{background:rgba(255,255,255,.06);border-radius:18px;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.35);font-family:inherit}
-input:focus{outline:none;border-color:rgba(184,255,44,.7);box-shadow:0 0 0 4px rgba(184,255,44,.16)}
-.tabs button{background:rgba(255,255,255,.07);color:var(--mu);border:1px solid rgba(255,255,255,.14);box-shadow:var(--gl-hi)}
+button.g,.btn.g{background:rgba(255,255,255,.75);color:var(--tx);border:1px solid rgba(25,35,70,.12);box-shadow:var(--gl-hi);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+button.r{background:rgba(216,30,91,.1);color:var(--bad);border:1px solid rgba(216,30,91,.3);box-shadow:var(--gl-hi)}
+input{background:rgba(255,255,255,.75);color:var(--tx);border-radius:18px;border:1px solid rgba(25,35,70,.14);box-shadow:inset 0 1px 2px rgba(25,35,70,.1);font-family:inherit}
+input:focus{outline:none;border-color:rgba(100,170,0,.75);box-shadow:0 0 0 4px rgba(140,207,0,.22)}
+.tabs button{background:rgba(255,255,255,.65);color:var(--mu);border:1px solid rgba(25,35,70,.1);box-shadow:var(--gl-hi)}
 .tabs button[aria-pressed=true]{background:linear-gradient(180deg,#D4FF6B,#B8FF2C);color:#0a0a10;border-color:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 16px -6px rgba(184,255,44,.55)}
-.toast{background:rgba(30,30,44,.75);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:99px;-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
-::selection{background:rgba(184,255,44,.35)}
+.toast{background:rgba(24,28,44,.88);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:99px;-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+::selection{background:rgba(184,255,44,.5)}
 .brand{display:block}.brand::before{display:inline-block;vertical-align:middle;margin-right:10px}

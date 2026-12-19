@@ -947,7 +947,8 @@ function sheetPlanDel(id) {
       const h = [...(c.history || [])], last = h.pop();
       if (last) { o.history = h; o.planName = last.planName; o.start = last.start; o.expiry = last.expiry; o.price = last.price || 0; o.paid = last.paid || 0; if (last.soldOn) o.soldOn = last.soldOn; else delete o.soldOn; const pl = S.plans.find(q => q.name === last.planName); if (pl) o.planId = pl.id; }
       else { ["planId", "planName", "start", "expiry", "price", "paid", "soldOn", "suspended"].forEach(k => delete o[k]); }
-      persist("members", o); toast("Plan eliminado"); sheetDetail ? sheetDetail(id) : closeSheet();
+      planLog(o, "Plan eliminado: " + snap.planName); const ev = get("labEvals", "c_" + id + "_" + c.start); if (ev && ev.status === "pendiente") remove("labEvals", ev.id);
+      persist("members", o); toast("Plan eliminado"); sheetDetail(id);
     };
   });
 }
@@ -2363,7 +2364,11 @@ function pendientes() {
   // enlace personal: quien asistió desde LINK_FROM y aún no tiene el enlace enviado
   const lastAtt = {}; S.sessions.forEach(c => { if (c.date >= LINK_FROM && c.date <= t) (c.attendees || []).forEach(id => { if (!lastAtt[id] || c.date > lastAtt[id]) lastAtt[id] = c.date; }); });
   Object.entries(lastAtt).forEach(([id, d]) => { const m = get("members", id); if (!m || m.linkSentAt) return; add(m, "members", id, "lnk:" + id, 2, "Enviar enlace personal a " + fullName(m), `Asistió el ${fmtD(d)} y aún no le has enviado su enlace personal (plan, asistencias, saldo y reservas).`, [["Enviar enlace", "portal", id], ["Ya se lo envié", "link-sent", id]], "Enlace"); });
-  const GR = { Clase: 0, Enlace: 0.5, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
+  // asistencias que no caen dentro de ningún plan del miembro (últimos 60 días)
+  { const from = addDays(t, -60), sp = {};
+    S.sessions.forEach(c => { if (c.date < from || c.date > t) return; [...(c.attendees || []), ...(c.noShow || [])].forEach(mid => { const m = get("members", mid); if (!m) return; const cov = [...(m.history || []), ...(m.planName ? [{ start: m.start, expiry: m.expiry }] : [])].some(r => r.start && c.date >= r.start && c.date <= (r.expiry || r.start)); if (!cov) (sp[mid] = sp[mid] || []).push(c.date); }); });
+    Object.entries(sp).forEach(([mid, ds]) => { const m = get("members", mid); ds.sort(); const u = [...new Set(ds)]; add(m, "members", mid, "sp:" + mid + ":" + u.join(","), 1, "Asistencia sin plan: " + fullName(m), `${pl(u.length, "día", "días")} con asistencia fuera de un plan (${u.slice(-3).map(fmtD).join(", ")}${u.length > 3 ? "…" : ""}). Asigna o ajusta su plan para que esas sesiones queden cubiertas.`, [["Asignar plan", "renew", mid], ["Administrar plan", "plan-manage", mid]], "Plan"); }); }
+  const GR = { Clase: 0, Plan: 0.2, Enlace: 0.5, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
   return out.sort((a, z) => a.sev - z.sev || (GR[a.tag] ?? 9) - (GR[z.tag] ?? 9) || String(a.ord).localeCompare(String(z.ord), "es"));
 }
 function penHtml() {
@@ -3216,46 +3221,48 @@ function splitPays(m) {
 function sheetPlanManage(mid) {
   const m = get("members", mid); if (!m) return;
   if (!m.planName) { openSheet("Administrar plan", '<p class="hint">Este miembro no tiene plan. Asígnalo con el botón Plan.</p><div class="btns"><button class="btn" type="button" data-close>Cerrar</button></div>'); return; }
-  const used = planUsed(m), locked = used > 0, susp = !!m.suspended, log = (m.planLog || []).slice(-5).reverse();
+  const used = planUsed(m), locked = false, susp = !!m.suspended, log = (m.planLog || []).slice(-5).reverse();
   openSheet("Administrar plan", `
     <div class="card"><b>${esc(m.planName)}</b><div class="is muted" style="font-size:13px">${fmtD(m.start)} → ${fmtD(m.expiry)} · ${pl(used, "sesión usada", "sesiones usadas")}${susp ? " · <b>Suspendido</b> desde " + fmtD(m.suspended.from) : ""}</div></div>
-    ${locked ? `<div class="banner" style="margin-top:10px">Este plan ya tiene ${pl(used, "sesión usada", "sesiones usadas")} en la vigencia actual. Por eso no se puede eliminar, cambiar su fecha de inicio ni suspender. Si tiene saldo, sí puedes aplicar un descuento desde Pagar.</div>` : ""}
+    ${used > 0 ? `<p class="hint" style="margin-top:10px">Este plan tiene ${pl(used, "sesión usada", "sesiones usadas")}. Puedes cambiarlo igual: las asistencias <b>no se borran</b>. Si alguna queda fuera de un plan, te aparece una alerta en el Panel para que la resuelvas.</p>` : ""}
     <div class="btns">
-      ${susp ? '<button class="btn primary" type="button" id="pmRe">Reactivar plan</button>' : `<button class="btn" type="button" id="pmStart" ${locked ? 'aria-disabled="true"' : ""}>Cambiar fecha de inicio</button><button class="btn" type="button" id="pmSusp" ${locked ? 'aria-disabled="true"' : ""}>Suspender plan</button>`}
-      <button class="btn danger" type="button" id="pmDel" ${locked || !can("eliminar") ? 'aria-disabled="true"' : ""}>Eliminar plan</button>
+      ${susp ? '<button class="btn primary" type="button" id="pmRe">Reactivar plan</button>' : `<button class="btn" type="button" id="pmStart">Cambiar fecha de inicio</button><button class="btn" type="button" id="pmChg">Cambiar de plan</button><button class="btn" type="button" id="pmSusp" ${locked ? 'aria-disabled="true"' : ""}>Suspender plan</button>`}
+      <button class="btn danger" type="button" id="pmDel" ${!can("eliminar") ? 'aria-disabled="true"' : ""}>Eliminar plan</button>
     </div>
     ${!can("eliminar") ? '<p class="hint">Eliminar planes requiere el permiso de eliminar.</p>' : ""}
     ${log.length ? `<h3 class="sub">Cambios recientes</h3>${log.map(x => `<div class="li"><span>${esc(x.what)}<small>${esc((x.t || "").replace("T", " ").slice(0, 16))}</small></span></div>`).join("")}` : ""}`, b => {
     const on = (id, fn, needFree) => { const el = $(id, b); if (el) el.onclick = () => { if (el.getAttribute("aria-disabled") === "true") return; fn(); }; };
-    on("#pmStart", () => sheetPlanStart(mid)); on("#pmSusp", () => sheetPlanSuspend(mid)); on("#pmRe", () => sheetPlanReactivate(mid));
-    on("#pmDel", () => {
-      const sp = splitPays(m);
-      if (!sp.ok) { openSheet("No se puede eliminar", '<p class="hint">Este plan tiene pagos que no se pueden separar con seguridad de otros pagos. Para no alterar tu contabilidad, usa Suspender, o aplica un descuento al saldo.</p><div class="btns"><button class="btn" type="button" data-close>Cerrar</button></div>'); return; }
-      const prev = (m.history || [])[(m.history || []).length - 1];
-      confirmSheet("¿Eliminar el plan?", `Se elimina <b>${esc(m.planName)}</b> (${fmtD(m.start)} → ${fmtD(m.expiry)}).${sp.out.length ? ` También se quitan sus pagos registrados (${pl(sp.out.length, "pago", "pagos")}, ${money(sp.out.reduce((a, p) => a + p.amount, 0))}).` : ""}${prev ? ` Se restaura el plan anterior (${esc(prev.planName)}).` : " El miembro queda sin plan."} Queda anotado en el historial de cambios. No se puede deshacer.`, "Sí, eliminar plan", () => {
-        const c = get("members", mid), s2 = splitPays(c), oldStart = c.start;
-        c.removedPlans = [...(c.removedPlans || []), { planName: c.planName, start: c.start, expiry: c.expiry, price: c.price || 0, paid: c.paid || 0, payments: s2.out, at: new Date().toISOString() }];
-        c.payments = s2.keep; c.discounts = c.discounts || [];
-        const h = (c.history || []).pop();
-        if (h) { c.planName = h.planName; c.planId = (S.plans.find(p => p.name === h.planName) || {}).id || ""; c.start = h.start; c.expiry = h.expiry; c.price = h.price || 0; c.paid = h.paid || 0; if (h.soldOn) c.soldOn = h.soldOn; else delete c.soldOn; }
-        else { c.planName = ""; c.planId = ""; delete c.start; delete c.expiry; c.price = 0; c.paid = 0; delete c.soldOn; }
-        delete c.suspended; planLog(c, `Plan eliminado: ${c.removedPlans[c.removedPlans.length - 1].planName}`);
-        const ev = get("labEvals", "c_" + mid + "_" + oldStart); if (ev && ev.status === "pendiente") remove("labEvals", ev.id);
-        persist("members", c); sheetDetail(mid, "com"); toast("Plan eliminado");
-      });
-    });
+    on("#pmStart", () => sheetPlanStart(mid)); on("#pmChg", () => sheetPlanChange(mid)); on("#pmSusp", () => sheetPlanSuspend(mid)); on("#pmRe", () => sheetPlanReactivate(mid));
+    on("#pmDel", () => sheetPlanDel(mid));
+  });
+}
+function sheetPlanChange(mid) {
+  const m = get("members", mid); if (!m || !m.planName) return;
+  const cur = planOf(m.planId);
+  openSheet("Cambiar de plan", `<form id="f"><p class="hint">Cambia el tipo de plan sin tocar la fecha de inicio (<b>${fmtD(m.start)}</b>). El vencimiento se recalcula con la duración del nuevo plan. Lo ya pagado (${money(m.paid || 0)}) se conserva y las asistencias no se modifican.</p>
+    <label class="fld"><span>Nuevo plan</span><select id="cP">${S.plans.map(q => `<option value="${q.id}" ${cur && q.id === cur.id ? "selected" : ""}>${esc(q.name)} · ${money(q.price)}</option>`).join("")}</select></label>
+    <label class="fld"><span>Precio del plan</span><input id="cPr" inputmode="numeric" value="${m.price || 0}"></label><p class="hint" id="cV"></p><p class="err" id="err"></p>
+    <div class="btns"><button class="btn primary" type="submit">Guardar</button></div></form>`, b => {
+    const sel = $("#cP", b), pr = $("#cPr", b); digitsOnly(pr);
+    const pv = () => { const q = planOf(sel.value); $("#cV", b).innerHTML = q ? `Nuevo vencimiento: <b>${fmtD(planEnd(m.start, q))}</b> · Saldo: <b>${money(Math.max(0, num(pr.value) - (m.paid || 0)))}</b>` : ""; };
+    sel.addEventListener("change", () => { const q = planOf(sel.value); if (q) pr.value = q.price; pv(); }); pr.addEventListener("input", pv); pv();
+    $("#f", b).onsubmit = e => {
+      e.preventDefault(); const c = get("members", mid), q = planOf(sel.value); if (!q) return;
+      const o = { ...c }, was = c.planName + " " + fmtD(c.expiry); o.planId = q.id; o.planName = q.name; o.expiry = planEnd(c.start, q); o.price = num(pr.value);
+      planLog(o, `Plan cambiado: ${was} → ${q.name} ${fmtD(o.expiry)}`); moveLabCycle(mid, c.start, c.start, o.expiry); persist("members", o); sheetDetail(mid, "com"); toast("Plan actualizado");
+    };
   });
 }
 function sheetPlanStart(mid) {
   const m = get("members", mid); if (!m) return;
   const pln = planOf(m.planId), dur = diffDays(m.expiry, m.start), byPlan = pln && planEnd(m.start, pln) === m.expiry, exp = s => byPlan ? planEnd(s, pln) : addDays(s, dur);
-  openSheet("Fecha de inicio", `<form id="f"><p class="hint">Cambia el inicio de <b>${esc(m.planName)}</b>. El vencimiento se recalcula con la misma duración.</p>
+  openSheet("Fecha de inicio", `<form id="f"><p class="hint">Cambia el inicio de <b>${esc(m.planName)}</b>. El vencimiento se recalcula con la misma duración. Las asistencias ya registradas no se modifican; si alguna queda fuera del plan, te avisaremos en el Panel.</p>
     <label class="fld"><span>Nueva fecha de inicio</span><input type="date" id="nS" value="${m.start}"></label><p class="hint" id="nP"></p><p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar</button></div></form>`, b => {
     const inp = $("#nS", b), pv = () => { $("#nP", b).innerHTML = inp.value ? `Nuevo vencimiento: <b>${fmtD(exp(inp.value))}</b>` : ""; }; inp.addEventListener("input", pv); pv();
     $("#f", b).onsubmit = e => {
       e.preventDefault(); const c = get("members", mid), s = inp.value; if (!s) { $("#err", b).textContent = "Elige una fecha."; return; }
-      const ne = exp(s); if (usedIn(c, s, ne) > 0) { $("#err", b).textContent = "En esas fechas el miembro ya tiene sesiones registradas."; return; }
+      const ne = exp(s);
       if (s === c.start) { closeSheet(); return; }
       const os = c.start; c.start = s; c.expiry = ne; planLog(c, `Fecha de inicio: ${fmtD(os)} → ${fmtD(s)}`);
       moveLabCycle(mid, os, s, ne); persist("members", c); sheetDetail(mid, "com"); toast("Fecha de inicio actualizada");
