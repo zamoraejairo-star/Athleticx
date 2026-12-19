@@ -51,7 +51,7 @@ const ERR = { ENLACE_INVALIDO: "Este enlace no es válido. Pídele a ATHLETICX u
   RESERVAS_CERRADAS: "Las reservas en línea están cerradas por ahora.", HORARIO_INVALIDO: "Ese horario no existe.", FECHA_FUERA_DE_RANGO: "Esa fecha todavía no está disponible.", CLASE_PASADA: "Esa clase ya empezó.",
   SIN_PLAN: "Tu plan no cubre esa fecha. Renueva o escríbenos.", CON_DEUDA: "Tienes un saldo pendiente. Ponte al día para reservar.", CLASE_LLENA: "Esa clase ya está llena.", CANCELACION_TARDIA: "Ya no se puede cancelar: solo se puede hasta 12 horas antes. Escríbenos.", ANTICIPACION: "Las reservas cierran 12 horas antes de la clase.", LIMITE_DIA: "Solo puedes reservar 2 clases por día.", SIN_SESIONES: "Ya no te quedan sesiones disponibles en tu plan.", PLAN_VENCE: "Tu plan vence antes de esa fecha. Renueva para reservar.", PLAN_NO_INICIA: "Tu plan aún no está activo en esa fecha.", CLASE_NO_EXISTE: "Esa clase ya no está disponible.",
   DEMASIADAS_PENDIENTES: "Ya tienes varias solicitudes pendientes. Espera a que las tramitemos.", YA_TIENES_SOLICITUD_PLAN: "Ya tienes una solicitud de plan pendiente.", PLAN_INVALIDO: "Ese plan no está disponible.", PRODUCTO_INVALIDO: "Revisa los productos del pedido.", PEDIDO_VACIO: "Agrega al menos un producto.",
-  EVENTO_NO_EXISTE: "Ese evento ya no está disponible.", EVENTO_PASADO: "Ese evento ya pasó.", EVENTO_SOLO_ACTIVOS: "Este evento es solo para miembros con plan activo.", EVENTO_LLENO: "El evento ya alcanzó su cupo.", RED: "No se pudo conectar. Intenta de nuevo." };
+  NO_AUTORIZADO: "Tu enlace no tiene el rol de asistencia.", CLASE_NO_EXISTE: "Esa clase ya no existe.", FECHA_NO_PERMITIDA: "Solo puedes registrar asistencia de hoy y los dos días anteriores.", MIEMBRO_NO_EXISTE: "Esa persona no existe.", YA_HAY_SOLICITUD: "Ya hay una solicitud de plan pendiente para esta persona.", YA_TIENE_ASISTENTES: "Esa clase ya tiene asistentes registrados.", EVENTO_NO_EXISTE: "Ese evento ya no está disponible.", EVENTO_PASADO: "Ese evento ya pasó.", EVENTO_SOLO_ACTIVOS: "Este evento es solo para miembros con plan activo.", EVENTO_LLENO: "El evento ya alcanzó su cupo.", RED: "No se pudo conectar. Intenta de nuevo." };
 const token = new URLSearchParams(location.search).get("t") || "";
 const KP = "ax_pin_" + token.slice(0, 12);
 let sb = null, D = null, tab = ({ "#eventos": "eventos", "#pedidos": "pedidos", "#reservar": "reservar" })[location.hash] || "inicio", pin = "", cart = {}, lastSent = null;
@@ -101,6 +101,7 @@ function draw() {
       ${packs.length ? `<h2>Mis batidos</h2>` + packs.map(p => `<div class="card"><div class="row" style="border:0;padding:0"><span>${esc(p.name)}<small>vence ${fmtD(p.exp)}</small></span><b style="color:var(--ac);font-size:22px">${p.left} de ${p.units}</b></div></div>`).join("") : ""}
       <button class="g" style="width:100%;margin-bottom:10px" data-card>Descargar mi credencial</button>
       ${st === "Vencido" || st === "Sin plan" || (left != null && left <= 5) ? `<button style="width:100%" data-t="pedidos">Solicitar renovación de mi plan</button>` : ""}`,
+    staff: m.asistente ? staffHtml() : "",
     reservar: agendaHtml(),
     pedidos: pedidosHtml(m),
     eventos: eventosHtml(),
@@ -109,7 +110,7 @@ function draw() {
   }[tab];
   const nres = (D.agenda || []).filter(a => a.mia && !a.cerrada).length, pend = (D.solicitudes || []).filter(q => q.status === "pendiente").length;
   app.innerHTML = `<div class="brand">ATHLETIC<b>X</b></div><h1>Hola, ${esc(m.nombre || "")} 👋</h1><div class="mu">Tu cuenta en ATHLETICX</div>
-    <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["pedidos", "Mis pedidos" + (pend ? " (" + pend + ")" : "")], ["eventos", "Eventos" + ((D.eventos || []).filter(e => e.kind === "rsvp" && !e.mia).length ? " •" : "")], ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
+    <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["pedidos", "Mis pedidos" + (pend ? " (" + pend + ")" : "")], ["eventos", "Eventos" + ((D.eventos || []).filter(e => e.kind === "rsvp" && !e.mia).length ? " •" : "")], ...(m.asistente ? [["staff", "Registrar asistencia"]] : []), ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
     <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
 }
 let selDay = "";
@@ -273,6 +274,81 @@ function cuentaHtml(m, planDue) {
     <h2>Mis pagos</h2>${pays.length ? `<div class="card">${pays.slice(0, 30).map(p => `<div class="row"><span>${esc(p.k)}<small>${fmtD(p.date)} · ${esc(p.method || "")}</small></span><b>${money(p.amount)}</b></div>`).join("")}</div>` : '<p class="mu">Sin pagos registrados.</p>'}
     ${(m.history || []).length ? `<h2>Planes anteriores</h2><div class="card">${[...m.history].reverse().map(x => `<div class="row"><span>${esc(x.planName)}<small>${fmtD(x.start)} → ${fmtD(x.expiry)}</small></span><b>${money(x.price || 0)}</b></div>`).join("")}</div>` : ""}`;
 }
+/* ---------- equipo de asistencia: registrar asistencia y pedir planes ---------- */
+let ST = null, stDay = "", stCls = "", stQ = "", stLoading = false;
+const pad2 = n => String(n).padStart(2, "0"), isoD = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()), addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return isoD(d); };
+const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+async function loadStaff(f) {
+  stLoading = true; const x = await call("staff_ver", { p_fecha: f || stDay || null }); stLoading = false;
+  if (x.error) { toast(ERR[x.error] || "No se pudo cargar."); ST = ST && !ST.err ? ST : { err: true }; draw(); return; }
+  ST = x; stDay = x.fecha;
+  if (!x.clases.some(c => c.id === stCls)) { const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), hm = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; }; const past = x.clases.filter(c => x.fecha !== x.hoy || hm(c.time) <= nm + 30); stCls = (past.length ? past[past.length - 1] : x.clases[0] || {}).id || ""; }
+  draw();
+}
+function stEstado(m) {
+  const r = m.restantes != null ? ` · quedan ${m.restantes} ses.` : "";
+  if (m.estado === "activo") return ["ok", "Activo · vence en " + m.dias + " d" + r];
+  if (m.estado === "vence") return ["warn", (m.dias === 0 ? "Vence hoy" : "Vence en " + m.dias + " d") + r];
+  if (m.estado === "vencido") return ["bad", "Venció hace " + Math.abs(m.dias) + " d"];
+  if (m.estado === "noinicia") return ["warn", "Su plan inicia el " + fmtD(m.start)];
+  if (m.estado === "suspendido") return ["warn", "Plan suspendido"];
+  return ["bad", "Sin plan activo"];
+}
+function stRow(m, c) {
+  const att = c.attendees.includes(m.id), ns = c.noShow.includes(m.id), bk = c.booked.includes(m.id), [k, t] = stEstado(m);
+  const need = ["vencido", "sinplan", "vence"].includes(m.estado);
+  const mk = a => `data-smk="${c.id}|${m.id}|${a}"`;
+  return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>${esc(m.nombre)}</b>${m.no ? `<small>ID ${esc(m.no)}${bk ? " · inscrito en línea" : ""}</small>` : (bk ? "<small>inscrito en línea</small>" : "")}</span><span class="chip ${k}">${esc(t)}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      ${att ? `<span class="chip ok">✓ Asistió</span><button class="s g" ${mk("quitar")}>Quitar</button>` : ns ? `<span class="chip bad">No asistió</span><button class="s g" ${mk("quitar")}>Quitar</button>` : `<button class="s" ${mk("asistio")}>Asistió</button>${bk ? `<button class="s g" ${mk("no_asistio")}>No asistió</button>` : ""}`}
+      ${need ? (m.pendiente ? '<span class="chip warn">Plan solicitado · pendiente</span>' : `<button class="s g" data-sreq="${m.id}">${m.estado === "vence" ? "Solicitar renovación" : "Solicitar plan"}</button>`) : ""}</div></div>`;
+}
+function stListHtml() {
+  const c = ST.clases.find(x => x.id === stCls); if (!c) return "";
+  const byId = Object.fromEntries(ST.miembros.map(m => [m.id, m])), inC = new Set([...c.booked, ...c.attendees, ...c.noShow]);
+  let h = "";
+  const base = [...inC].map(id => byId[id]).filter(Boolean).sort((a, z) => a.nombre.localeCompare(z.nombre, "es"));
+  if (base.length) h += `<h2>En esta clase (${base.length})</h2><div class="card">${base.map(m => stRow(m, c)).join("")}</div>`;
+  const q = nrm(stQ.trim());
+  if (q) { const res = ST.miembros.filter(m => !inC.has(m.id) && (nrm(m.nombre).includes(q) || String(m.no || "") === q)).slice(0, 25); h += `<h2>Resultados</h2>` + (res.length ? `<div class="card">${res.map(m => stRow(m, c)).join("")}</div>` : '<div class="card mu">Sin resultados. Si la persona no existe, avísale a ATHLETICX para crearla.</div>'); }
+  else if (!base.length) h += '<div class="card mu">Busca a la persona por nombre o número para marcar su asistencia.</div>';
+  return h;
+}
+function staffHtml() {
+  if (!ST) { if (!stLoading) loadStaff(); return '<div class="cen mu">Cargando…</div>'; }
+  if (ST.err) return '<div class="card mu">No se pudo cargar. <button class="s" data-sreload>Reintentar</button></div>';
+  const days = [0, 1, 2].map(n => addD(ST.hoy, -n)), c = ST.clases.find(x => x.id === stCls);
+  const chips = `<div class="tabs" style="margin:6px 0 10px">${days.map((f, i) => `<button data-sd="${f}" aria-pressed="${f === ST.fecha}">${["Hoy", "Ayer", "Anteayer"][i]}</button>`).join("")}</div>`;
+  const cl = ST.clases.length ? `<div class="tabs" style="margin:0 0 10px">${ST.clases.map(x => `<button data-sc="${x.id}" aria-pressed="${x.id === stCls}">${fmtT(x.time)}</button>`).join("")}</div>` : '<div class="card mu">No hay clases creadas para este día.</div>';
+  let head = "";
+  if (c) { const n = c.attendees.length, none = !n && !c.noShow.length;
+    head = `<div class="card"><div class="row" style="border:0;padding:0"><span><b>${esc(c.name)} · ${fmtT(c.time)}</b><small>${esc(DIAS[parse(ST.fecha).getDay()])} ${fmtD(ST.fecha)}</small></span><b>${n} asist.</b></div>
+      ${c.nadie ? `<p class="mu" style="margin:8px 0 0">Marcada como <b>sin asistentes</b>. <button class="s g" data-sno="hay" style="margin-left:6px">Deshacer</button></p>` : none ? `<button class="s g" style="margin-top:10px" data-sno="nadie">Nadie vino a esta clase</button>` : ""}</div>
+      <input id="stq" style="text-align:left;letter-spacing:normal;font-size:16px;margin-bottom:6px" placeholder="Buscar persona por nombre o número…" autocomplete="off" value="${esc(stQ)}"><div id="stList">${stListHtml()}</div>`; }
+  return `<p class="mu">Marca quién asistió. Si alguien no tiene plan activo o está por vencer, puedes solicitarle un plan: ATHLETICX lo revisa, cobra y lo asigna.</p>${chips}${cl}${head}`;
+}
+function planSheet(mid) {
+  const m = ST.miembros.find(x => x.id === mid); if (!m) return;
+  const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(20,28,60,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:50;display:flex;align-items:flex-end;justify-content:center";
+  ov.innerHTML = `<div class="card" style="width:100%;max-width:520px;margin:0;border-radius:28px 28px 0 0;max-height:85vh;overflow:auto"><h2 style="margin-top:0">Solicitar plan</h2><p class="mu"><b>${esc(m.nombre)}</b> · ${esc(stEstado(m)[1])}</p><p class="mu">Elige el plan. No se cobra ni se asigna aún: ATHLETICX recibe la solicitud, la confirma y envía el cobro.</p>
+    ${ST.planes.map(p => `<button class="g" style="width:100%;margin-bottom:8px;display:flex;justify-content:space-between" data-pl="${p.id}"><span>${esc(p.name)}</span><b>${money(p.price)}</b></button>`).join("")}
+    <input id="plN" placeholder="Nota (opcional)" maxlength="200" style="margin:4px 0 10px"><button class="g" style="width:100%" id="plX">Cancelar</button></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector("#plX").onclick = () => ov.remove();
+  ov.onclick = async e => { if (e.target === ov) { ov.remove(); return; } const b = e.target.closest("[data-pl]"); if (!b) return; ov.querySelectorAll("button").forEach(x => x.disabled = true);
+    const x = await call("staff_solicitar_plan", { p_miembro: mid, p_plan: b.dataset.pl, p_nota: ov.querySelector("#plN").value.trim() });
+    ov.remove(); if (x.error) toast(ERR[x.error] || "No se pudo enviar."); else toast("Solicitud enviada a ATHLETICX ✓"); loadStaff(); };
+}
+app.addEventListener("input", e => { if (e.target.id === "stq") { stQ = e.target.value; const l = $("#stList"); if (l) l.innerHTML = stListHtml(); } });
+app.addEventListener("click", async e => {
+  const g = a => e.target.closest("[" + a + "]"); let el;
+  if ((el = g("data-sreload"))) { ST = null; draw(); return; }
+  if ((el = g("data-sd"))) { stCls = ""; loadStaff(el.dataset.sd); return; }
+  if ((el = g("data-sc"))) { stCls = el.dataset.sc; draw(); return; }
+  if ((el = g("data-sreq"))) { planSheet(el.dataset.sreq); return; }
+  if ((el = g("data-smk"))) { const [c, m, a] = el.dataset.smk.split("|"); el.disabled = true; const x = await call("staff_asistencia", { p_clase: c, p_miembro: m, p_accion: a }); if (x.error) toast(ERR[x.error] || "No se pudo guardar."); await loadStaff(); return; }
+  if ((el = g("data-sno"))) { el.disabled = true; const x = await call("staff_asistencia", { p_clase: stCls, p_miembro: "", p_accion: el.dataset.sno }); if (x.error) toast(ERR[x.error] || "No se pudo guardar."); await loadStaff(); return; }
+});
 app.addEventListener("click", async e => {
   const cd = e.target.closest("[data-card]"); if (cd) { cd.disabled = true; try { showImg(await cardCanvas(), "ATHLETICX credencial " + fullN(D.miembro) + ".png", "Mi credencial"); } catch (x) { toast("No se pudo generar la credencial."); } cd.disabled = false; return; }
   const rc = e.target.closest("[data-rc]"); if (rc) { rc.disabled = true; try { const R = rcData(rc.dataset.rc); if (!R) toast("No se encontró la venta."); else showImg(await rcCanvas(R), "ATHLETICX recibo " + R.ref + ".png", R.title); } catch (x) { toast("No se pudo generar el recibo."); } rc.disabled = false; return; }

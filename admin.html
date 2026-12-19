@@ -574,6 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
+  equipo: "owner",
   paym: "planes",
   "link-sent": "miembros",
   "class-none": "clases",
@@ -922,6 +923,31 @@ function sheetRenew(id) {
       applyPlan(m, pv); persist("members", m);
       afterAction(m.id, MSG.plan(m, renew), renew ? "Plan renovado" : "Plan asignado", "c:" + m.id);
     };
+  });
+}
+
+/* ---------- equipo de asistencia (personas que pueden registrar asistencia desde su enlace) ---------- */
+function setAsistente(id, on) {
+  const m = get("members", id); if (!m) return; const o = { ...m };
+  if (on) { o.asistente = true; if (!o.portalToken) o.portalToken = newToken(); } else delete o.asistente;
+  persist("members", o);
+}
+function sheetEquipo() {
+  openSheet("Equipo de asistencia", `
+    <p class="hint">Las personas de esta lista entran con su <b>enlace personal</b> (igual que un usuario) y ven además la pestaña <b>Asistencia</b>: marcan quién asistió a cada clase, ven si tienen plan activo, por vencer o vencido, y pueden <b>solicitarte</b> que le asignes un plan a alguien. Tú recibes la alerta y confirmas el cobro. Pueden ser usuarios o personas sin plan.</p>
+    <h3 class="sub">Con acceso de asistencia</h3><div id="eqList"></div>
+    <label class="fld"><span>Dar el rol a alguien del listado</span><input id="eqQ" placeholder="Buscar por nombre o número…" autocomplete="off"></label><div id="eqRes"></div>
+    <div class="btns"><button class="btn" type="button" data-act="new-member">Crear persona nueva (sin plan)</button></div>
+    <p class="hint">Si la persona aún no existe, créala y luego búscala aquí para darle el rol. Si no tiene celular registrado, entra sin PIN; si lo tiene, el PIN son los últimos 4 dígitos.</p>`, b => {
+    const draw = () => {
+      const as = S.members.filter(m => m.asistente).sort((x, z) => fullName(x).localeCompare(fullName(z), "es"));
+      $("#eqList", b).innerHTML = as.length ? as.map(m => `<div class="li"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) : "Sin plan"}${m.no ? " · ID " + m.no : ""}</small></span><span style="display:flex;gap:6px"><button class="btn" type="button" data-act="portal" data-id="${m.id}">Enlace</button><button class="btn danger" type="button" data-eqx="${m.id}">Quitar</button></span></div>`).join("") : '<p class="hint">Nadie todavía.</p>';
+      const q = norm($("#eqQ", b).value.trim());
+      const res = q ? S.members.filter(m => !m.asistente && (norm(fullName(m)).includes(q) || String(m.no || "") === q)).slice(0, 8) : [];
+      $("#eqRes", b).innerHTML = res.map(m => `<div class="li"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) : "Sin plan"}${m.no ? " · ID " + m.no : ""}</small></span><button class="btn primary" type="button" data-eqa="${m.id}">Dar rol</button></div>`).join("");
+    };
+    draw(); $("#eqQ", b).addEventListener("input", draw);
+    b.addEventListener("click", e => { const a = e.target.closest("[data-eqa]"), x = e.target.closest("[data-eqx]"); if (a) { setAsistente(a.dataset.eqa, true); toast("Rol de asistencia asignado"); draw(); } if (x) { setAsistente(x.dataset.eqx, false); toast("Rol quitado"); draw(); } });
   });
 }
 
@@ -1996,7 +2022,7 @@ function drawSales() {
   const L = $("#salesList"), top = $("#salesTop");
   if (!ready()) { L.innerHTML = loadingBlock; return; }
   const reqs = S.requests.filter(r => r.status === "pendiente").sort((a, z) => (a.createdAt || "").localeCompare(z.createdAt || ""));
-  $("#reqBox").innerHTML = reqs.length ? `<h3 class="sub" style="margin:0 0 8px">Solicitudes de usuarios (${reqs.length})</h3>` + reqs.map(r => `<article class="card sale"><div class="r1"><b>${esc(r.ref || "")} · ${r.kind === "plan" ? "Plan " + esc(r.planName || "") : "Pedido"}</b><span class="chip soon">Pendiente</span></div><div class="r2">${esc(r.memberName || "")} · ${fmtD((r.createdAt || "").slice(0, 10))}</div><div class="r3">${r.kind === "plan" ? "" : (r.items || []).map(i => i.qty + " x " + esc(i.name)).join(", ") + " · "}Total ${money(r.total || 0)}</div>${r.nota ? `<div class="r2">“${esc(r.nota)}”</div>` : ""}<div class="acts"><button class="act" data-act="req-do" data-id="${r.id}">${ico("pay")}Cobrar y asignar</button><button class="act wa" data-act="req-wa" data-id="${r.id}">${ico("msg")}Mensaje</button><button class="act" data-act="req-no" data-id="${r.id}">${ico("trash")}Rechazar</button></div></article>`).join("") : "";
+  $("#reqBox").innerHTML = reqs.length ? `<h3 class="sub" style="margin:0 0 8px">Solicitudes de usuarios (${reqs.length})</h3>` + reqs.map(r => `<article class="card sale"><div class="r1"><b>${esc(r.ref || "")} · ${r.kind === "plan" ? "Plan " + esc(r.planName || "") : "Pedido"}</b><span class="chip soon">Pendiente</span></div><div class="r2">${esc(r.memberName || "")} · ${fmtD((r.createdAt || "").slice(0, 10))}${r.viaStaff ? ` · <b>pedido por ${esc(r.byName || "asistente")} al registrar asistencia</b>` : ""}</div><div class="r3">${r.kind === "plan" ? "" : (r.items || []).map(i => i.qty + " x " + esc(i.name)).join(", ") + " · "}Total ${money(r.total || 0)}</div>${r.nota ? `<div class="r2">“${esc(r.nota)}”</div>` : ""}<div class="acts"><button class="act" data-act="req-do" data-id="${r.id}">${ico("pay")}Cobrar y asignar</button><button class="act wa" data-act="req-wa" data-id="${r.id}">${ico("msg")}Mensaje</button><button class="act" data-act="req-no" data-id="${r.id}">${ico("trash")}Rechazar</button></div></article>`).join("") : "";
   const cur = today().slice(0, 7);
   const items = [...S.sales.map(s => ({ k: "p", s, date: s.date || "", due: saleDue(s), total: s.total || 0 })), ...planSales().map(p => ({ k: "pl", p, date: p.date, due: p.due, total: p.total }))];
   const kinds = items.filter(i => F.salesKind === "all" || (F.salesKind === "pl" ? i.k === "pl" : i.k === "p"));
@@ -2064,6 +2090,7 @@ function drawCatalog() {
     <label class="card toggle"><span><b>Ofrecer WhatsApp tras cada movimiento</b><br><span class="muted" style="font-size:13px">Abre un mensaje listo en español después de agregar un plan, un pago o una venta.</span></span><input type="checkbox" id="waToggle" ${waOn() ? "checked" : ""}></label>
     <div class="card">${waSelHtml()}</div>
     <div class="card"><label class="fld" style="margin:0"><span>Vista de la aplicación</span><select id="viewSel">${VIEWS.map(([k, l]) => `<option value="${k}" ${viewPref() === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><p class="hint" style="margin:6px 0 0">Automática usa la de computador en pantallas anchas. También puedes cambiarla con el botón de arriba.</p></div>
+    ${showStaff ? `<div class="card"><b>Equipo de asistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Personas que ayudan a registrar asistencia desde su enlace personal (${S.members.filter(m => m.asistente).length ? esc(S.members.filter(m => m.asistente).map(fullName).join(", ")) : "ninguna aún"}).</p><button class="btn" type="button" data-act="equipo">Administrar equipo</button></div>` : ""}
     <div class="card"><b>Formas de pago</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Agrega, renombra, ordena o quita las opciones al cobrar (hoy: ${esc(payMethods().join(", "))}). Los pagos ya registrados no cambian.</p><button class="btn" type="button" data-act="paym">Editar formas de pago</button></div>
     <div class="card"><b>Seguimiento de inasistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Aparece en el Panel. Cuenta solo días en que hubo clases.</p>
       <label class="fld"><span>Días de clases sin venir</span><select id="ausN">${[1, 2, 3, 4, 5, 7].map(n => `<option value="${n}" ${ausN() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -2361,6 +2388,8 @@ function pendientes() {
   S.members.forEach(m => packsOf(m.id).forEach(x => { if (x.active && x.left > 0 && diffDays(x.expiry, t) <= 5) add(x.sale, "sales", x.id, "pkv:" + x.id, 2, `Paquete de batidos por vencer: ${fullName(m)}`, `Le quedan ${x.left} de ${x.units}; vence ${fmtD(x.expiry)}. Avísale para que los use.`, [["Enviar mensaje", "wa", m.id]], "Vence", "1" + x.expiry); }));
   // semanales: cobros y evaluaciones
   if (labOk()) { const por = new Set(S.members.filter(labDue).map(m => m.id)).size; if (por) add(null, "", "", "lab:" + mon(t), 3, `${por} ${por === 1 ? "usuario" : "usuarios"} por evaluar en su ciclo`, "Evaluaciones físicas pendientes en ATHLETICX LAB.", [["Ver lista", "lab-list", "abiertas"]], "LAB"); }
+  // solicitudes pendientes (de usuarios o de asistentes)
+  S.requests.filter(r => r.status === "pendiente").forEach(r => add(null, "", "", "rq:" + r.id, 1, (r.kind === "plan" ? "Solicitud de plan: " : "Pedido: ") + (r.memberName || ""), `${r.kind === "plan" ? "Plan " + (r.planName || "") + " · " + money(r.total || 0) : (r.items || []).map(i => i.qty + " x " + i.name).join(", ") + " · " + money(r.total || 0)}${r.viaStaff ? ` · lo pidió ${r.byName || "un asistente"} al registrar asistencia` : ""}. Confirma, cobra y asigna.`, [["Cobrar y asignar", "req-do", r.id], ["Mensaje de cobro", "req-wa", r.id], ["Rechazar", "req-no", r.id]], "Solicitud"));
   // enlace personal: quien asistió desde LINK_FROM y aún no tiene el enlace enviado
   const lastAtt = {}; S.sessions.forEach(c => { if (c.date >= LINK_FROM && c.date <= t) (c.attendees || []).forEach(id => { if (!lastAtt[id] || c.date > lastAtt[id]) lastAtt[id] = c.date; }); });
   Object.entries(lastAtt).forEach(([id, d]) => { const m = get("members", id); if (!m || m.linkSentAt) return; add(m, "members", id, "lnk:" + id, 2, "Enviar enlace personal a " + fullName(m), `Asistió el ${fmtD(d)} y aún no le has enviado su enlace personal (plan, asistencias, saldo y reservas).`, [["Enviar enlace", "portal", id], ["Ya se lo envié", "link-sent", id]], "Enlace"); });
@@ -2368,7 +2397,7 @@ function pendientes() {
   { const from = addDays(t, -60), sp = {};
     S.sessions.forEach(c => { if (c.date < from || c.date > t) return; [...(c.attendees || []), ...(c.noShow || [])].forEach(mid => { const m = get("members", mid); if (!m) return; const cov = [...(m.history || []), ...(m.planName ? [{ start: m.start, expiry: m.expiry }] : [])].some(r => r.start && c.date >= r.start && c.date <= (r.expiry || r.start)); if (!cov) (sp[mid] = sp[mid] || []).push(c.date); }); });
     Object.entries(sp).forEach(([mid, ds]) => { const m = get("members", mid); ds.sort(); const u = [...new Set(ds)]; add(m, "members", mid, "sp:" + mid + ":" + u.join(","), 1, "Asistencia sin plan: " + fullName(m), `${pl(u.length, "día", "días")} con asistencia fuera de un plan (${u.slice(-3).map(fmtD).join(", ")}${u.length > 3 ? "…" : ""}). Asigna o ajusta su plan para que esas sesiones queden cubiertas.`, [["Asignar plan", "renew", mid], ["Administrar plan", "plan-manage", mid]], "Plan"); }); }
-  const GR = { Clase: 0, Plan: 0.2, Enlace: 0.5, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
+  const GR = { Clase: 0, Solicitud: 0.1, Plan: 0.2, Enlace: 0.5, Entrega: 1, Vence: 2, Vencido: 3, Inventario: 4, Cobro: 5 };
   return out.sort((a, z) => a.sev - z.sev || (GR[a.tag] ?? 9) - (GR[z.tag] ?? 9) || String(a.ord).localeCompare(String(z.ord), "es"));
 }
 function penHtml() {
@@ -3600,6 +3629,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
+  equipo: () => sheetEquipo(),
   paym: () => sheetPayMethods(),
   "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
   "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },

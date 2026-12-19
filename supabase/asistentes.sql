@@ -1,0 +1,2 @@
+-- v4: equipo de asistencia (funciones staff_ver, staff_asistencia, staff_solicitar_plan y _staff_check).
+-- Viven en la base de datos de Supabase (migración "asistentes_staff_rpc"); para exportarlas: select pg_get_functiondef('public.staff_ver'::regproc);
