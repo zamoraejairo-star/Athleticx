@@ -1514,7 +1514,7 @@ function sheetAttendance(id) {
     const draw = () => {
       const ms = S.members.filter(m => (all || isActive(m) || sel.has(m.id)) && (!q || norm(fullName(m)).includes(q)))
         .sort((a, z) => (sel.has(z.id) ? 1 : 0) - (sel.has(a.id) ? 1 : 0) || fullName(a).localeCompare(fullName(z), "es"));
-      list.innerHTML = ms.length ? ms.map(m => `<button type="button" class="arow" data-m="${m.id}" ${ro ? "disabled" : ""} aria-pressed="${sel.has(m.id)}"><span class="chk">${ico("check", 16)}</span><span class="an">${esc(fullName(m))}</span>${stChip(m)}</button>`).join("")
+      list.innerHTML = ms.length ? ms.map(m => `<button type="button" class="arow" data-m="${m.id}" ${ro ? "disabled" : ""} aria-pressed="${sel.has(m.id)}"><span class="chk">${ico("check", 16)}</span><span class="an">${esc(fullName(m))}</span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">${stChip(m)}${totalDue(m) > 0 ? `<span class="chip bad">Debe ${money(totalDue(m))}</span>` : ""}</span></button>`).join("")
         : '<p class="hint">No hay miembros activos que coincidan. Activa la opción de arriba para ver a todos.</p>';
       save.textContent = "Guardar asistencia (" + sel.size + ")";
     };

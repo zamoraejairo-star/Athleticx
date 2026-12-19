@@ -298,7 +298,7 @@ function stRow(m, c) {
   const att = c.attendees.includes(m.id), ns = c.noShow.includes(m.id), bk = c.booked.includes(m.id), [k, t] = stEstado(m);
   const need = ["vencido", "sinplan", "vence"].includes(m.estado);
   const mk = a => `data-smk="${c.id}|${m.id}|${a}"`;
-  return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>${esc(m.nombre)}</b>${m.no ? `<small>ID ${esc(m.no)}${bk ? " · inscrito en línea" : ""}</small>` : (bk ? "<small>inscrito en línea</small>" : "")}</span><span class="chip ${k}">${esc(t)}</span></div>
+  return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>${esc(m.nombre)}</b>${m.no ? `<small>ID ${esc(m.no)}${bk ? " · inscrito en línea" : ""}</small>` : (bk ? "<small>inscrito en línea</small>" : "")}</span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="chip ${k}">${esc(t)}</span>${m.debe > 0 ? `<span class="chip bad">Debe ${money(m.debe)}</span>` : ""}</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       ${att ? `<span class="chip ok">✓ Asistió</span><button class="s g" ${mk("quitar")}>Quitar</button>` : ns ? `<span class="chip bad">No asistió</span><button class="s g" ${mk("quitar")}>Quitar</button>` : `<button class="s" ${mk("asistio")}>Asistió</button>${bk ? `<button class="s g" ${mk("no_asistio")}>No asistió</button>` : ""}`}
       ${need ? (m.pendiente ? '<span class="chip warn">Plan solicitado · pendiente</span>' : `<button class="s g" data-sreq="${m.id}">${m.estado === "vence" ? "Solicitar renovación" : "Solicitar plan"}</button>`) : ""}</div></div>`;
@@ -330,7 +330,7 @@ function staffHtml() {
 function planSheet(mid) {
   const m = ST.miembros.find(x => x.id === mid); if (!m) return;
   const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(20,28,60,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:50;display:flex;align-items:flex-end;justify-content:center";
-  ov.innerHTML = `<div class="card" style="width:100%;max-width:520px;margin:0;border-radius:28px 28px 0 0;max-height:85vh;overflow:auto"><h2 style="margin-top:0">Solicitar plan</h2><p class="mu"><b>${esc(m.nombre)}</b> · ${esc(stEstado(m)[1])}</p><p class="mu">Elige el plan. No se cobra ni se asigna aún: ATHLETICX recibe la solicitud, la confirma y envía el cobro.</p>
+  ov.innerHTML = `<div class="card" style="width:100%;max-width:520px;margin:0;border-radius:28px 28px 0 0;max-height:85vh;overflow:auto"><h2 style="margin-top:0">Solicitar plan</h2><p class="mu"><b>${esc(m.nombre)}</b> · ${esc(stEstado(m)[1])}${m.debe > 0 ? " · debe " + money(m.debe) : ""}</p><p class="mu">Elige el plan. No se cobra ni se asigna aún: ATHLETICX recibe la solicitud, la confirma y envía el cobro.</p>
     ${ST.planes.map(p => `<button class="g" style="width:100%;margin-bottom:8px;display:flex;justify-content:space-between" data-pl="${p.id}"><span>${esc(p.name)}</span><b>${money(p.price)}</b></button>`).join("")}
     <input id="plN" placeholder="Nota (opcional)" maxlength="200" style="margin:4px 0 10px"><button class="g" style="width:100%" id="plX">Cancelar</button></div>`;
   document.body.appendChild(ov);
