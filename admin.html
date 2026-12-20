@@ -2291,7 +2291,7 @@ document.addEventListener("click", e => {
 });
 /* ---------- pendientes: tareas e incongruencias (se calculan solas; no borran ni cambian datos) ---------- */
 const PEN = { all: false };
-const CLS_SLOTS = { am: ["06:00", "07:00", "08:00", "09:00"], pm: ["16:00", "17:00", "18:00", "19:00", "20:00"], sat: ["07:00", "08:00", "09:00", "10:00", "11:00"] };
+const CLS_SLOTS = { am: ["06:00", "07:00", "08:00", "09:00"], pm: ["16:00", "17:00", "18:00", "19:00", "20:00"], sat: ["07:00", "08:00", "09:00", "10:00", "11:00"], now: ["17:00", "18:00", "19:00", "20:00"], nowFrom: "2026-12-21" };
 const _fest = {};
 function festivosCO(y) {
   if (_fest[y]) return _fest[y];
@@ -2303,7 +2303,7 @@ function festivosCO(y) {
   H.add(fm(ad(P, -3))); H.add(fm(ad(P, -2))); [39, 60, 68].forEach(n => H.add(fm(lun(ad(P, n)))));
   return (_fest[y] = H);
 }
-const slotsOn = d => { const w = parse(d).getDay(); return w === 0 || festivosCO(+d.slice(0, 4)).has(d) ? [] : w === 6 ? CLS_SLOTS.sat : [...CLS_SLOTS.am, ...CLS_SLOTS.pm]; };
+const slotsOn = d => { const w = parse(d).getDay(); return w === 0 || festivosCO(+d.slice(0, 4)).has(d) ? [] : d >= CLS_SLOTS.nowFrom ? CLS_SLOTS.now : w === 6 ? CLS_SLOTS.sat : [...CLS_SLOTS.am, ...CLS_SLOTS.pm]; };
 const attPending = c => !c.noAttendees && ((!(c.attendees || []).length && !(c.noShow || []).length) || (c.booked || []).some(i => !(c.attendees || []).includes(i) && !(c.noShow || []).includes(i)));
 const clsEnded = c => c.date < today() || (c.date === today() && new Date().getHours() * 60 + new Date().getMinutes() >= hmin(c.time) + 60);
 const hmin = t => { const [h, m] = (t || "0:0").split(":").map(Number); return h * 60 + (m || 0); };
@@ -2443,7 +2443,7 @@ function drawEst() {
   const cell = {}; let maxAvg = 0;
   S.sessions.filter(c => c.date >= from && c.date <= t).forEach(c => { const k = parse(c.date).getDay() + "|" + Math.floor(hmin(c.time) / 60), o = cell[k] || (cell[k] = { n: 0, a: 0 }); o.n++; o.a += (c.attendees || []).length; });
   Object.values(cell).forEach(o => { o.avg = o.a / o.n; maxAvg = Math.max(maxAvg, o.avg); });
-  const sched = new Set(); for (let w = 1; w <= 6; w++) { (w === 6 ? CLS_SLOTS.sat : [...CLS_SLOTS.am, ...CLS_SLOTS.pm]).forEach(h => sched.add(w + "|" + Math.floor(hmin(h) / 60))); }
+  const sched = new Set(); for (let w = 1; w <= 6; w++) { CLS_SLOTS.now.forEach(h => sched.add(w + "|" + Math.floor(hmin(h) / 60))); }
   const hours = [...new Set([...sched].map(k => +k.split("|")[1]).concat(Object.keys(cell).map(k => +k.split("|")[1])))].sort((a, z) => a - z);
   const days = [1, 2, 3, 4, 5, 6].concat(Object.keys(cell).some(k => k.startsWith("0|")) ? [0] : []);
   const hmCells = hours.map(h => `<div class="hh hr0">${fmtTime(pad(h) + ":00").replace(":00", "")}</div>` + days.map(w => { const o = cell[w + "|" + h], sc = sched.has(w + "|" + h);
