@@ -130,3 +130,5 @@ end $$;
 grant execute on function public.portal_ver(text, text) to anon, authenticated;
 grant execute on function public.portal_reservar(text, text, date, text) to anon, authenticated;
 grant execute on function public.portal_cancelar(text, text, date, text) to anon, authenticated;
+
+-- 2026-12-20: portal_reservar bloquea por deuda vencida (plan: soldOn/start; ventas: date) con gracia settings/portal.diasDeuda (default 7). Aplicado vía MCP.

@@ -1174,7 +1174,7 @@ function sheetPayMethods() {
     $("#pmReset", b).onclick = () => { l.splice(0, l.length, ...PAY_DEF); err(); save(); };
   });
 }
-const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 5, bloquearDeuda: false, ...(get("settings", "portal") || {}) });
+const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 5, bloquearDeuda: true, diasDeuda: 7, ...(get("settings", "portal") || {}) });
 function savePcfg(patch) { persist("settings", { id: "portal", ...pcfg(), ...patch }); toast("Guardado"); }
 async function exportJson() {
   const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(k => { data[k] = S[k]; });
@@ -2100,7 +2100,7 @@ function drawCatalog() {
       <div class="row2"><label class="fld"><span>Cupo por clase</span><input id="pcCupo" inputmode="numeric" value="${pcfg().cupo}"></label><label class="fld"><span>Reservar con máx. (días antes)</span><input id="pcDias" inputmode="numeric" value="${pcfg().dias}"></label></div>
       <div class="row2"><label class="fld"><span>Reservar hasta (horas antes)</span><input id="pcAnt" inputmode="numeric" value="${pcfg().anticipacion}"></label><label class="fld"><span>Cancelar hasta (horas antes)</span><input id="pcCan" inputmode="numeric" value="${pcfg().cancelHoras}"></label></div>
       <label class="fld"><span>Máximo de reservas por día</span><input id="pcMax" inputmode="numeric" value="${pcfg().maxDia}"></label>
-      <label class="card toggle"><span><b>No dejar reservar a quien tiene deuda del plan</b></span><input type="checkbox" id="pcDeuda" ${pcfg().bloquearDeuda ? "checked" : ""}></label></div>
+      <label class="card toggle"><span><b>No dejar reservar a quien tiene deuda vencida</b><small class="muted" style="display:block">Plan o productos sin pagar pasados los días de abajo</small></span><input type="checkbox" id="pcDeuda" ${pcfg().bloquearDeuda ? "checked" : ""}></label><label class="fld"><span>Días de gracia para pagar la deuda</span><input id="pcDD" inputmode="numeric" value="${pcfg().diasDeuda}"></label><p class="muted" style="font-size:13px;margin:8px 0 0">Desde el 21 de diciembre: la asistencia es solo con reserva.</p></div>
     <div class="card"><b>Respaldo y migración</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Descarga todos tus datos en un archivo, o carga el respaldo de la versión anterior de la aplicación.</p><div class="btns" style="margin-top:0"><button class="btn" type="button" data-act="export-json">Descargar respaldo (JSON)</button><button class="btn" type="button" data-act="import-json">Importar respaldo</button></div></div>` : ""}
     <div class="card"><b>Comprobantes de venta</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Recibo con formato tipo factura para planes y productos. Aquí defines los datos de tu negocio que salen en el encabezado.</p><button class="btn" type="button" data-act="rc-cfg">Datos del comprobante</button></div>
     <div class="card"><button class="btn" type="button" data-act="logout">Cerrar sesión</button></div>
@@ -3697,7 +3697,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "viewSel") { lsSet("ax_view", e.target.value); applyView(); toast("Vista cambiada"); }
   if (e.target.id === "ausN") { try { localStorage.setItem("ax_ausn", e.target.value); } catch (x) { } toast("Guardado"); }
   if (e.target.id === "ausTpl") { try { localStorage.setItem("ax_aus_tpl", e.target.value.trim() || AUS_TPL); } catch (x) { } toast("Mensaje guardado"); }
-  if (/^pc(Activo|Cupo|Dias|Can|Ant|Max|Deuda)$/.test(e.target.id)) { const g = id => $("#" + id), n = (id, d, mn) => Math.max(mn, num(g(id).value) || d); savePcfg({ activo: g("pcActivo").checked, cupo: n("pcCupo", 12, 1), dias: Math.min(30, n("pcDias", 5, 1)), cancelHoras: n("pcCan", 12, 0), anticipacion: n("pcAnt", 12, 0), maxDia: n("pcMax", 2, 1), bloquearDeuda: g("pcDeuda").checked }); return; }
+  if (/^pc(Activo|Cupo|Dias|Can|Ant|Max|Deuda|DD)$/.test(e.target.id)) { const g = id => $("#" + id), n = (id, d, mn) => Math.max(mn, num(g(id).value) || d); savePcfg({ activo: g("pcActivo").checked, cupo: n("pcCupo", 12, 1), dias: Math.min(30, n("pcDias", 5, 1)), cancelHoras: n("pcCan", 12, 0), anticipacion: n("pcAnt", 12, 0), maxDia: n("pcMax", 2, 1), bloquearDeuda: g("pcDeuda").checked, diasDeuda: Math.max(0, g("pcDD").value === "" ? 7 : num(g("pcDD").value)) }); return; }
   if (e.target.id === "waToggle") { try { localStorage.setItem("ax_wa", e.target.checked ? "1" : "0"); } catch (x) { } toast(e.target.checked ? "WhatsApp activado" : "WhatsApp desactivado"); }
 });
 document.addEventListener("keydown", e => {
