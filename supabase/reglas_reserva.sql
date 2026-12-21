@@ -132,3 +132,7 @@ grant execute on function public.portal_reservar(text, text, date, text) to anon
 grant execute on function public.portal_cancelar(text, text, date, text) to anon, authenticated;
 
 -- 2026-12-20: portal_reservar bloquea por deuda vencida (plan: soldOn/start; ventas: date) con gracia settings/portal.diasDeuda (default 7). Aplicado vía MCP.
+
+-- 2026-12-21: notificaciones push (ntfy.sh) — aplicado vía MCP (migración notificaciones_ntfy):
+--   pg_net, tablas notif_cfg/notif_log (sin acceso anon), _notificar(), trigger tg_notif_solicitud (requests),
+--   avisos en portal_reservar y staff_asistencia (1 por clase / 3 h), portal_reportar_pago (kind 'pago').
