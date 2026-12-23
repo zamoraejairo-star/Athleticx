@@ -120,6 +120,7 @@ function draw() {
       <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mu">${esc(m.planName || "Sin plan")}</span><span class="chip ${cls}">${esc(st)}</span></div>
         <div class="big" style="margin-top:8px">${left != null && left >= 0 ? left + " días" : (m.planName ? "—" : "Sin plan")}</div><div class="mu">${m.planName ? "restantes · vence el " + fmtD(m.expiry) : "Escríbenos para activar tu plan"}</div>
         ${m.planName ? `<div class="bar"><i style="width:${Math.round(gone / tot * 100)}%"></i></div><div class="mu">${fmtD(m.start)} → ${fmtD(m.expiry)}</div>` : ""}</div>
+      ${sugerenciaHtml(m)}
       <div class="card"><div class="row"><span>Sesiones usadas en tu plan</span><b>${planUsed(m)}</b></div><div class="row"><span>Clases asistidas en total</span><b>${(D.asistencias || []).filter(a => a.estado !== "no_asistio").length}</b></div></div>
       <div class="card"><div class="row"><span>${due > 0 ? "Saldo pendiente" : "Estás al día"}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : "✓"}</b></div>
         ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div>` : ""}</div>
@@ -141,6 +142,24 @@ function draw() {
     <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
 }
 let selDay = "";
+function sugerenciaHtml(m) {
+  const cfg = D.config || {}, susp = m.suspended && typeof m.suspended === "object";
+  if (!cfg.activo || !m.start || !m.expiry || susp) return "";
+  const A = (D.agenda || []).filter(a => !a.cerrada), hoyOk = a => a.fecha >= m.start && a.fecha <= m.expiry;
+  const mine = A.filter(a => a.mia).sort((x, z) => (x.fecha + x.hora).localeCompare(z.fecha + z.hora))[0];
+  const dl = a => { const d = parse(a.fecha), w = DIAS[d.getDay()]; return (a.fecha === D.hoy ? "Hoy" : w[0].toUpperCase() + w.slice(1)) + " " + d.getDate() + " " + MES[d.getMonth()] + " · " + fmtT(a.hora); };
+  if (mine) return `<div class="card" style="border-color:var(--ok)"><span class="mu">Tu próxima clase</span><div class="big" style="font-size:22px;margin-top:4px">${esc(dl(mine))}</div><div class="mu">✓ Reservada · ${esc(mine.nombre || "Clase")}</div>${mine.limite ? "" : `<button class="s r" style="margin-top:10px" data-c="${mine.fecha}|${mine.hora}">Cancelar reserva</button>`}</div>`;
+  if (m.sesiones && m.sesiones.incl != null && m.sesiones.restantes <= 0) return "";
+  const perDay = {}; (D.agenda || []).forEach(a => { if (a.mia) perDay[a.fecha] = (perDay[a.fecha] || 0) + 1; });
+  const C = A.filter(a => !a.limite && hoyOk(a) && a.reservados < a.cupo && (perDay[a.fecha] || 0) < (cfg.maxDia || 2)).sort((x, z) => (x.fecha + x.hora).localeCompare(z.fecha + z.hora));
+  if (!C.length) return "";
+  const H = (D.asistencias || []).filter(a => a.estado !== "no_asistio" && a.date && a.time), cd = {}, ch = {}, cdh = {};
+  H.forEach(a => { const w = parse(a.date).getDay(), h = parseInt(a.time.slice(0, 2), 10); cd[w] = (cd[w] || 0) + 1; ch[h] = (ch[h] || 0) + 1; cdh[w + "|" + h] = (cdh[w + "|" + h] || 0) + 1; });
+  const sc = a => { const w = parse(a.fecha).getDay(), h = parseInt(a.hora.slice(0, 2), 10); return (cdh[w + "|" + h] || 0) * 4 + (ch[h] || 0) * 2 + (cd[w] || 0); };
+  const lim = (() => { const d = parse(D.hoy); d.setDate(d.getDate() + 4); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })(), near = C.filter(a => a.fecha <= lim && sc(a) > 0);
+  const best = near.length ? near.reduce((b, a) => sc(a) > sc(b) ? a : b) : C[0], why = sc(best) > 0 ? "Según tus clases anteriores" : "La clase disponible más cercana";
+  return `<div class="card" style="border-color:var(--ac)"><span class="mu">Te sugerimos reservar</span><div class="big" style="font-size:22px;margin-top:4px">${esc(dl(best))}</div><div class="mu">${esc(why)} · ${esc(best.nombre || "Clase")}</div><button style="width:100%;margin-top:10px" data-r="${best.fecha}|${best.hora}">Reservar</button><button class="s g" style="margin-top:8px" data-t="reservar">Ver otros horarios</button></div>`;
+}
 function agendaHtml() {
   const cfg = D.config, m = D.miembro;
   if (!cfg.activo) return '<div class="card mu">Las reservas en línea están cerradas por ahora. Escríbenos por WhatsApp.</div>';
