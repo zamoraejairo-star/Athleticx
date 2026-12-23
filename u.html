@@ -97,7 +97,8 @@ function draw() {
         ${m.planName ? `<div class="bar"><i style="width:${Math.round(gone / tot * 100)}%"></i></div><div class="mu">${fmtD(m.start)} → ${fmtD(m.expiry)}</div>` : ""}</div>
       <div class="card"><div class="row"><span>Sesiones usadas en tu plan</span><b>${planUsed(m)}</b></div><div class="row"><span>Clases asistidas en total</span><b>${(D.asistencias || []).filter(a => a.estado !== "no_asistio").length}</b></div></div>
       <div class="card"><div class="row"><span>${due > 0 ? "Saldo pendiente" : "Estás al día"}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : "✓"}</b></div>
-        ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div><a class="btn s" style="margin-top:10px" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + " " + (m.apellido || "") + ". Quiero ponerme al día con mi saldo de " + money(due) + ".")}">Escribir por WhatsApp</a>` : ""}</div>
+        ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div>` : ""}</div>
+      ${due > 0 ? brebCard("Valor a pagar: <b style=\"color:var(--tx)\">" + money(due) + "</b>.") : ""}
       ${packs.length ? `<h2>Mis batidos</h2>` + packs.map(p => `<div class="card"><div class="row" style="border:0;padding:0"><span>${esc(p.name)}<small>vence ${fmtD(p.exp)}</small></span><b style="color:var(--ac);font-size:22px">${p.left} de ${p.units}</b></div></div>`).join("") : ""}
       <button class="g" style="width:100%;margin-bottom:10px" data-card>Descargar mi credencial</button>
       ${st === "Vencido" || st === "Sin plan" || (left != null && left <= 5) ? `<button style="width:100%" data-t="pedidos">Solicitar renovación de mi plan</button>` : ""}`,
