@@ -376,7 +376,7 @@ window.claude = { use: async k => k === "downloads" ? { save: async ({ filename,
   return { status: "saved" };
 } } : null };
 const GYM = "ATHLETICX";
-const S = { plans: [], members: [], products: [], sales: [], sessions: [], staff: [], access: [], campaigns: [], labEvals: [], settings: [], requests: [], events: [] };
+const S = { plans: [], members: [], products: [], sales: [], sessions: [], staff: [], access: [], campaigns: [], labEvals: [], settings: [], requests: [], events: [], avisos: [] };
 const loaded = {};
 let DB = null, dbState = "loading";
 const F = { q: "", chip: "all", sort: "expiry", plan: "", pd: "", mon: "", salesChip: "pending", view: (() => { try { return localStorage.getItem("ax_view") === "compact" ? "compact" : "normal"; } catch (e) { return "normal"; } })() };
@@ -574,7 +574,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
-  equipo: "owner",
+  equipo: "owner", avisos: "owner",
   paym: "planes",
   "link-sent": "miembros",
   "class-none": "clases",
@@ -932,6 +932,29 @@ function setAsistente(id, on) {
   if (on) { o.asistente = true; if (!o.portalToken) o.portalToken = newToken(); } else delete o.asistente;
   persist("members", o);
 }
+function avAud(a) { return a.audience === "activos" ? "Solo con plan activo" : a.audience === "inactivos" ? "Solo sin plan activo" : "Todos los usuarios"; }
+function avTargets(a) { const t = new Date(a.createdAt).getTime(); return S.members.filter(m => (a.audience === "activos" ? isActive(m) : a.audience === "inactivos" ? !isActive(m) : true) && (!m.createdAt || new Date(m.createdAt).getTime() <= t)); }
+function sheetAvisoNew() {
+  openSheet("Nuevo aviso", `<form id="f">
+    <label class="fld"><span>Título</span><input id="avT" required maxlength="80" placeholder="Ej.: Horario de fin de año"></label>
+    <label class="fld"><span>Mensaje</span><textarea id="avB" rows="5" required maxlength="1200" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:12px" placeholder="Escribe el aviso…"></textarea></label>
+    <label class="fld"><span>Para quién</span><select id="avA"><option value="todos">Todos los usuarios</option><option value="activos">Solo con plan activo</option><option value="inactivos">Solo sin plan activo</option></select></label>
+    <p class="hint">Cada usuario lo verá como ventana emergente la próxima vez que entre a su enlace y no podrá seguir hasta pulsar "Entendido".</p>
+    <div class="btns"><button class="btn primary" type="submit">Publicar aviso</button></div></form>`, b => {
+    $("#f", b).onsubmit = e => { e.preventDefault(); const doc = { id: uid(), title: $("#avT", b).value.trim(), body: $("#avB", b).value.trim(), audience: $("#avA", b).value, createdAt: new Date().toISOString() }; if (!doc.title || !doc.body) return; persist("avisos", doc); toast("Aviso publicado"); sheetAvisos(); };
+  });
+}
+async function sheetAvisos() {
+  openSheet("Avisos a usuarios", `<p class="hint">Los usuarios ven cada aviso nuevo como ventana emergente al entrar a su enlace, hasta marcarlo como leído. Después queda 30 días en su pestaña Avisos.</p>
+    <div class="btns" style="margin-top:0"><button class="btn primary" type="button" id="avNew">Nuevo aviso</button></div><h3 class="sub">Avisos publicados</h3><div id="avList"></div>`, b => {
+    $("#avNew", b).onclick = () => sheetAvisoNew();
+    const L = S.avisos.filter(a => !a.oculto).sort((x, z) => (z.createdAt || "").localeCompare(x.createdAt || ""));
+    const box = $("#avList", b);
+    box.innerHTML = L.length ? L.map(a => { const old = Date.now() - new Date(a.createdAt).getTime() > 30 * 864e5; return `<div class="card" data-av="${a.id}"><div class="r1"><b>${esc(a.title)}</b><span class="chip ${old ? "" : "ok"}">${old ? "Ya no se muestra (+30 días)" : "Vigente"}</span></div><div class="r2">${fmtD((a.createdAt || "").slice(0, 10))} · ${avAud(a)}</div><div class="r3" style="white-space:pre-wrap">${esc(a.body)}</div><div class="r2" data-avst>Cargando lecturas…</div><div class="acts"><button class="act" type="button" data-avx="${a.id}">${ico("trash")}Ocultar</button></div></div>`; }).join("") : '<p class="hint">Aún no has publicado avisos.</p>';
+    box.addEventListener("click", e => { const x = e.target.closest("[data-avx]"); if (!x) return; const a = get("avisos", x.dataset.avx); if (a) confirmSheet("¿Ocultar este aviso?", "Deja de mostrarse a los usuarios, incluso en su pestaña Avisos. Los datos de quién lo leyó se conservan.", "Sí, ocultar", () => { persist("avisos", { ...a, oculto: true }); toast("Aviso oculto"); sheetAvisos(); }); });
+    L.forEach(async a => { const el = $(`[data-av="${a.id}"] [data-avst]`, b); let ids = []; try { const { data, error } = await window.sb.rpc("avisos_lecturas", { p_aviso: a.id }); if (error) throw error; ids = data || []; } catch (er) { if (el) el.textContent = "No se pudo cargar quién lo leyó."; return; } const T = avTargets(a), falta = T.filter(m => !ids.includes(m.id)); if (el) el.innerHTML = `<b>Leído por ${T.length - falta.length} de ${T.length}</b>${falta.length ? " · Faltan: " + esc(falta.slice(0, 12).map(fullName).join(", ")) + (falta.length > 12 ? " y " + (falta.length - 12) + " más" : "") : ""}`; });
+  });
+}
 function sheetEquipo() {
   openSheet("Equipo de asistencia", `
     <p class="hint">Las personas de esta lista entran con su <b>enlace personal</b> (igual que un usuario) y ven además la pestaña <b>Asistencia</b>: marcan quién asistió a cada clase, ven si tienen plan activo, por vencer o vencido, y pueden <b>solicitarte</b> que le asignes un plan a alguien. Tú recibes la alerta y confirmas el cobro. Pueden ser usuarios o personas sin plan.</p>
@@ -1177,7 +1200,7 @@ function sheetPayMethods() {
 const pcfg = () => ({ activo: true, cupo: 12, cancelHoras: 12, anticipacion: 12, maxDia: 2, dias: 5, bloquearDeuda: true, diasDeuda: 7, ...(get("settings", "portal") || {}) });
 function savePcfg(patch) { persist("settings", { id: "portal", ...pcfg(), ...patch }); toast("Guardado"); }
 async function exportJson() {
-  const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(k => { data[k] = S[k]; });
+  const data = {}; ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events", "avisos"].forEach(k => { data[k] = S[k]; });
   const dl = await window.claude.use("downloads");
   await dl.save({ filename: "ATHLETICX respaldo " + today() + ".json", data: JSON.stringify({ app: "ATHLETICX", version: 1, at: new Date().toISOString(), data }) });
   toast("Respaldo descargado");
@@ -1188,7 +1211,7 @@ function importJson(file) {
   rd.onload = () => {
     let j; try { j = JSON.parse(rd.result); } catch (e) { toast("Ese archivo no es un respaldo válido."); return; }
     const data = j.data || j, rows = [];
-    ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events"].forEach(col => (data[col] || []).forEach(o => { if (!o || !o.id) return; const { id, ...rest } = o; if (col === "members" && !rest.portalToken) rest.portalToken = newToken(); rows.push({ col, id: String(id), data: rest }); }));
+    ["members", "plans", "products", "sales", "sessions", "campaigns", "labEvals", "settings", "requests", "events", "avisos"].forEach(col => (data[col] || []).forEach(o => { if (!o || !o.id) return; const { id, ...rest } = o; if (col === "members" && !rest.portalToken) rest.portalToken = newToken(); rows.push({ col, id: String(id), data: rest }); }));
     if (!rows.length) { toast("El respaldo no trae datos."); return; }
     const cnt = c => rows.filter(r => r.col === c).length;
     confirmSheet("¿Importar respaldo?", `Se cargarán ${cnt("members")} miembros, ${cnt("sales")} ventas de productos, ${cnt("sessions")} clases, ${cnt("plans")} planes y ${cnt("products")} productos. Lo que ya exista con el mismo identificador se reemplaza; no se borra nada más.`, "Sí, importar", async () => {
@@ -2090,6 +2113,7 @@ function drawCatalog() {
     <label class="card toggle"><span><b>Ofrecer WhatsApp tras cada movimiento</b><br><span class="muted" style="font-size:13px">Abre un mensaje listo en español después de agregar un plan, un pago o una venta.</span></span><input type="checkbox" id="waToggle" ${waOn() ? "checked" : ""}></label>
     <div class="card">${waSelHtml()}</div>
     <div class="card"><label class="fld" style="margin:0"><span>Vista de la aplicación</span><select id="viewSel">${VIEWS.map(([k, l]) => `<option value="${k}" ${viewPref() === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><p class="hint" style="margin:6px 0 0">Automática usa la de computador en pantallas anchas. También puedes cambiarla con el botón de arriba.</p></div>
+    ${showStaff ? `<div class="card"><b>Avisos a usuarios</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Publica avisos que cada usuario ve como ventana emergente al entrar a su enlace (hasta marcarlo como leído). Quedan 30 días en su pestaña Avisos. ${S.avisos.filter(a => !a.oculto).length} publicados.</p><button class="btn" type="button" data-act="avisos">Administrar avisos</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Equipo de asistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Personas que ayudan a registrar asistencia desde su enlace personal (${S.members.filter(m => m.asistente).length ? esc(S.members.filter(m => m.asistente).map(fullName).join(", ")) : "ninguna aún"}).</p><button class="btn" type="button" data-act="equipo">Administrar equipo</button></div>` : ""}
     <div class="card"><b>Formas de pago</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Agrega, renombra, ordena o quita las opciones al cobrar (hoy: ${esc(payMethods().join(", "))}). Los pagos ya registrados no cambian.</p><button class="btn" type="button" data-act="paym">Editar formas de pago</button></div>
     <div class="card"><b>Seguimiento de inasistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Aparece en el Panel. Cuenta solo días en que hubo clases.</p>
@@ -3629,7 +3653,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
-  equipo: () => sheetEquipo(),
+  equipo: () => sheetEquipo(), avisos: () => sheetAvisos(),
   paym: () => sheetPayMethods(),
   "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
   "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },

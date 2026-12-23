@@ -136,3 +136,5 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 -- 2026-12-21: notificaciones push (ntfy.sh) — aplicado vía MCP (migración notificaciones_ntfy):
 --   pg_net, tablas notif_cfg/notif_log (sin acceso anon), _notificar(), trigger tg_notif_solicitud (requests),
 --   avisos en portal_reservar y staff_asistencia (1 por clase / 3 h), portal_reportar_pago (kind 'pago').
+
+-- 2026-12-23: avisos a usuarios — tabla aviso_lecturas + portal_avisos / portal_aviso_leer / avisos_lecturas (migración avisos_usuarios, aplicada vía MCP).

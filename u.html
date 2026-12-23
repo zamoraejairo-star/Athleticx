@@ -28,6 +28,9 @@ input{width:100%;padding:14px;border-radius:12px;border:1px solid #34343a;backgr
 .tabs button[aria-pressed=true]{background:var(--ac);color:#111;border-color:var(--ac)}
 .cen{text-align:center;padding:60px 10px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111;padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;max-width:90%}.toast.on{opacity:1}
 [hidden]{display:none!important}
+.avov{position:fixed;inset:0;z-index:200;background:rgba(20,24,40,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
+.avbox{background:#fff;color:#141824;border-radius:24px;padding:22px;width:100%;max-width:420px;max-height:86vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.avbox .n{font-size:12px;font-weight:700;color:#4C8F00;letter-spacing:.4px;text-transform:uppercase}.avbox .ti{margin:6px 0 4px;font-size:21px;font-weight:800;line-height:1.25}.avbox .t{white-space:pre-wrap;line-height:1.55;font-size:15px;margin:10px 0 16px}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap"><link rel="stylesheet" href="liquid-u.css"></head><body>
 <div class="w" id="app"><div class="cen mu">Cargando…</div></div>
 <div class="toast" id="toast"></div>
@@ -73,6 +76,28 @@ async function load(silent) {
   if (r.error) { app.innerHTML = `<div class="cen"><div class="brand">ATHLETIC<b>X</b></div><p class="mu">${esc(ERR[r.error] || "No se pudo abrir.")}</p></div>`; return; }
   try { localStorage.setItem(KP, pin); } catch (e) { }
   D = r; draw();
+  if (!silent && !avShown) { avShown = true; await showAvisos(); }
+}
+let AV = [], avShown = false;
+const avFecha = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }); };
+async function showAvisos() {
+  const x = await call("portal_avisos", {}); if (Array.isArray(x)) AV = x;
+  const q = AV.filter(a => !a.leido).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i];
+    await new Promise(res => {
+      const o = document.createElement("div"); o.className = "avov";
+      o.innerHTML = `<div class="avbox"><div class="n">Aviso ${i + 1} de ${q.length} · ${esc(avFecha(a.fecha))}</div><div class="ti">${esc(a.titulo || "Aviso")}</div><div class="t">${esc(a.texto || "")}</div><button style="width:100%" id="avOk">Entendido</button></div>`;
+      document.body.appendChild(o);
+      const b = o.querySelector("#avOk");
+      b.onclick = async () => { b.disabled = true; const r = await call("portal_aviso_leer", { p_ids: [a.id] }); if (r.error) { toast("No se pudo guardar. Intenta de nuevo."); b.disabled = false; return; } a.leido = true; o.remove(); res(); };
+    });
+  }
+  draw();
+}
+function avisosHtml() {
+  const L = (AV || []).slice().sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  return `<h2>Avisos</h2><p class="mu">Aquí quedan los avisos de los últimos 30 días.</p>` + (L.length ? L.map(a => `<div class="card"><div class="mu" style="font-size:12px">${esc(avFecha(a.fecha))}</div><b style="font-size:17px">${esc(a.titulo || "Aviso")}</b><div style="white-space:pre-wrap;margin-top:6px;line-height:1.5">${esc(a.texto || "")}</div></div>`).join("") : '<div class="card mu">No tienes avisos de los últimos 30 días.</div>');
 }
 const sdue = s => Math.max(0, (s.total || 0) - (s.paid || 0));
 function stat(m, hoy) {
@@ -106,12 +131,13 @@ function draw() {
     reservar: agendaHtml(),
     pedidos: pedidosHtml(m),
     eventos: eventosHtml(),
+    avisos: avisosHtml(),
     asistencias: `<div class="card"><div class="row" style="border:0"><span>Total de clases asistidas</span><b>${(D.asistencias || []).filter(a => a.estado !== "no_asistio").length}</b></div></div>` + ((D.asistencias || []).length ? `<div class="card">${D.asistencias.slice(0, 60).map(a => `<div class="row"><span>${esc(DIAS[parse(a.date).getDay()])} ${fmtD(a.date)}<small>${esc(a.name || "Clase")}${a.estado === "no_asistio" ? " · No asististe (sesión descontada)" : ""}</small></span><b>${fmtT(a.time)}</b></div>`).join("")}</div>` : '<p class="mu">Todavía no tienes clases registradas.</p>'),
     cuenta: cuentaHtml(m, planDue)
   }[tab];
   const nres = (D.agenda || []).filter(a => a.mia && !a.cerrada).length, pend = (D.solicitudes || []).filter(q => q.status === "pendiente").length;
   app.innerHTML = `<div class="brand">ATHLETIC<b>X</b></div><h1>Hola, ${esc(m.nombre || "")} 👋</h1><div class="mu">Tu cuenta en ATHLETICX</div>
-    <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["pedidos", "Mis pedidos" + (pend ? " (" + pend + ")" : "")], ["eventos", "Eventos" + ((D.eventos || []).filter(e => e.kind === "rsvp" && !e.mia).length ? " •" : "")], ...(m.asistente ? [["staff", "Registrar asistencia"]] : []), ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
+    <div class="tabs">${[["inicio", "Inicio"], ["reservar", "Reservar" + (nres ? " (" + nres + ")" : "")], ["pedidos", "Mis pedidos" + (pend ? " (" + pend + ")" : "")], ["eventos", "Eventos" + ((D.eventos || []).filter(e => e.kind === "rsvp" && !e.mia).length ? " •" : "")], ...(m.asistente ? [["staff", "Registrar asistencia"]] : []), ["avisos", "Avisos"], ["asistencias", "Asistencias"], ["cuenta", "Mi cuenta"]].map(([k, l]) => `<button class="s" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>${body}
     <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
 }
 let selDay = "";
