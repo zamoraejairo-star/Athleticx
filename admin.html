@@ -1376,7 +1376,7 @@ function sheetCart(mid, req) {
 }
 
 /* ---------- solicitudes de usuarios, inscritos y eventos ---------- */
-const BREB = "3502603341";
+const BREB = "@JZE644", PAGAR_URL = "https://zamoraejairo-star.github.io/Athleticx/pagar.html";
 function bkMark(sp, kind) {
   const i = sp.indexOf(":"), sid = sp.slice(0, i), mid = sp.slice(i + 1), c = get("sessions", sid); if (!c) return;
   const a = new Set(c.attendees || []), no = new Set(c.noShow || []);
@@ -3638,7 +3638,7 @@ const ACT = {
   "req-pago": id => { const r = get("requests", id); if (r) sheetPay(r.memberId); },
   "req-ok": id => { const r = get("requests", id); if (r) { persist("requests", { ...r, status: "atendida", resolvedAt: new Date().toISOString() }); toast("Marcado como revisado"); } },
   "req-no": id => sheetReqReject(id),
-  "req-wa": id => { const r = get("requests", id), m = r && get("members", r.memberId); if (!m) return; offerWA(m.id, `Hola ${first(m)}, recibimos tu solicitud ${r.ref || ""} (${r.kind === "plan" ? "plan " + r.planName : (r.items || []).map(i => i.qty + " x " + i.name).join(", ")}) por ${money(r.total || 0)}. Puedes pagar por Bre-B al ${BREB}. Cuando pagues, envíanos el comprobante por aquí y lo activamos. ¡Gracias!`, true); },
+  "req-wa": id => { const r = get("requests", id), m = r && get("members", r.memberId); if (!m) return; offerWA(m.id, `Hola ${first(m)}, recibimos tu solicitud ${r.ref || ""} (${r.kind === "plan" ? "plan " + r.planName : (r.items || []).map(i => i.qty + " x " + i.name).join(", ")}) por ${money(r.total || 0)}. Puedes pagar por Bre-B a la llave ${BREB} (o escanea el QR aquí: ${PAGAR_URL}). Cuando pagues, envíanos el comprobante por aquí y lo activamos. ¡Gracias!`, true); },
   "new-event": () => sheetEvent(), event: id => sheetEventView(id), "event-edit": id => sheetEvent(id),
   "event-del": id => confirmSheet("¿Cancelar este evento?", "Deja de verse en el portal de los usuarios. Las respuestas ya recibidas se conservan.", "Sí, cancelar", () => { const e = get("events", id); if (e) { persist("events", { ...e, cancelled: true }); toast("Evento cancelado"); closeSheet(); } }),
   "ev-inv": sp => evInvite(sp),

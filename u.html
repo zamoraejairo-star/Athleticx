@@ -235,11 +235,11 @@ function showImg(cv, fn, title) {
     ov.querySelector("#ovSh").onclick = async () => { try { const f = new File([blob], fn, { type: "image/png" }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title }); return; } } catch (e) { if (e && e.name === "AbortError") return; } const a = document.createElement("a"); a.href = u; a.download = fn; a.click(); };
   }, "image/png");
 }
-const BREB = () => (D.config && D.config.breb) || "3502603341";
+const BREB = () => (D.config && D.config.breb) || "@JZE644";
 const stPay = (t, p) => p >= t ? ["Pagado", "ok"] : p > 0 ? ["Pago parcial", "warn"] : ["Pendiente de pago", "bad"];
 function brebCard(extra) {
   return `<div class="card" style="border-color:var(--ac)"><b>Pago por Bre-B</b><p class="mu" style="margin:6px 0">Envía tu pago a la llave Bre-B <b style="color:var(--tx)">${esc(BREB())}</b> y mándanos el comprobante por WhatsApp. Lo verificamos y activamos tu pedido o plan.${extra ? " " + extra : ""}</p>
-    <button class="s g" data-copy="${esc(BREB())}">Copiar llave</button> <a class="btn s" target="_blank" rel="noopener" href="https://wa.me/${esc((D.config.whatsapp || "573502603341"))}?text=${encodeURIComponent("Hola ATHLETICX, soy " + D.miembro.nombre + ". Te envío el comprobante de mi pago por Bre-B.")}">Enviar comprobante</a></div>`;
+    <button class="s g" data-copy="${esc(BREB())}">Copiar llave</button> <a class="btn s g" href="pagar.html" target="_blank" rel="noopener">Ver QR</a> <a class="btn s" target="_blank" rel="noopener" href="https://wa.me/${esc((D.config.whatsapp || "573502603341"))}?text=${encodeURIComponent("Hola ATHLETICX, soy " + D.miembro.nombre + ". Te envío el comprobante de mi pago por Bre-B.")}">Enviar comprobante</a></div>`;
 }
 const reqLine = q => q.kind === "plan" ? "Plan " + esc(q.planName || "") : q.kind === "pago" ? "Pago reportado de " + money(q.total || 0) : (q.items || []).map(i => i.qty + " x " + esc(i.name)).join(", ");
 function pedidosHtml(m) {
