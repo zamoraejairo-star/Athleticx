@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagar a ATHLETICX · Bre-B</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{--ac:#4C8F00;--tx:#141824;--mu:#5d647a}
+*{box-sizing:border-box}body{margin:0;font-family:Montserrat,system-ui,sans-serif;background:linear-gradient(160deg,#f3f5fb,#e8efe0);color:var(--tx);min-height:100vh;display:flex;justify-content:center;padding:22px 16px}
+.w{width:100%;max-width:440px}h1{font-size:22px;font-weight:800;margin:6px 0 2px}p{color:var(--mu);font-size:14px;line-height:1.5;margin:6px 0}
+.card{background:rgba(255,255,255,.8);border:1px solid rgba(25,35,70,.1);border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 8px 30px rgba(25,35,70,.08);text-align:center}
+canvas{width:100%;max-width:320px;height:auto;border-radius:12px}
+.k{font-size:20px;font-weight:800;letter-spacing:.3px;margin:8px 0 2px}.b{display:block;width:100%;border:0;border-radius:14px;padding:13px;font:600 15px Montserrat,sans-serif;margin-top:10px;background:var(--ac);color:#fff;cursor:pointer}.b.g{background:#fff;color:var(--ac);border:1.5px solid var(--ac)}
+ol{text-align:left;color:var(--mu);font-size:13.5px;line-height:1.6;padding-left:20px;margin:8px 0 0}
+</style></head><body><div class="w">
+<h1>Pagar a ATHLETICX</h1><p>Paga desde cualquier banco con Bre-B, al instante.</p>
+<div class="card"><canvas id="qr" width="640" height="640"></canvas>
+<div class="k" id="llave">@JZE644</div><p style="margin:0">Llave Bre-B · ATHLETICX</p>
+<button class="b" id="cp">Copiar llave</button><button class="b g" id="dl">Descargar QR</button></div>
+<div class="card" style="text-align:left"><b>Cómo pagar</b><ol><li>Desde otro celular o computador: abre tu app bancaria y escanea el QR.</li><li>Desde este mismo celular: toca <b>Copiar llave</b>, abre tu banco, elige pagar con Bre-B / llave y pégala.</li><li>Escribe el valor, confirma y envía el comprobante por WhatsApp.</li></ol></div>
+</div>
+<script>
+const PAYLOAD="00020101021126290014CO.COM.RBM.LLA0407@jze64449250014CO.COM.RBM.RED0103RBM50310013CO.COM.RBM.CU0110000000000051220013CO.COM.RBM.CA010105204000053031705802CO59010600106101062270710CC42DE6EEC080200110363180270016CO.COM.RBM.CANAL0103APP81250015CO.COM.RBM.CIVA01020282260014CO.COM.RBM.IVA01040.0083270015CO.COM.RBM.BASE01040.0084250015CO.COM.RBM.CINC01020285260014CO.COM.RBM.INC01040.0090430016CO.COM.RBM.TRXID01190000003Sb7NIPGI-oZZ91460014CO.COM.RBM.SEC0124N9jASEAjH0YYdpmOW7n67Ecm6304D620",LLAVE="@JZE644";
+const cv=document.getElementById("qr"),x=cv.getContext("2d"),q=qrcode(0,"M");q.addData(PAYLOAD);q.make();
+const n=q.getModuleCount(),pad=40,cell=Math.floor((cv.width-2*pad)/n),off=Math.floor((cv.width-cell*n)/2);
+x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.fillStyle="#000";
+for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))x.fillRect(off+c*cell,off+r*cell,cell,cell);
+document.getElementById("cp").onclick=async e=>{try{await navigator.clipboard.writeText(LLAVE);e.target.textContent="¡Llave copiada!"}catch(_){e.target.textContent="Llave: "+LLAVE}};
+document.getElementById("dl").onclick=()=>{const a=document.createElement("a");a.href=cv.toDataURL("image/png");a.download="QR-pago-ATHLETICX.png";a.click()};
+</script></body></html>
