@@ -934,7 +934,7 @@ function sheetRenew(id) {
   openSheet("Plan de " + (m.nombre || "miembro"), `
   <form id="f">
     ${cont ? `<p class="hint">Su plan actual vence el <b>${fmtD(m.expiry)}</b>. Se propone iniciar ese día.</p>` : ""}
-    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? (m.permanencia && m.permanencia.precio ? m.permanencia.precio : planPrice(cur, cont ? m.expiry : today())) : "", carry: oldDue, auto: !!m.autoRenew, perm: m.permanencia || null, hd: m.planName ? hdInfo(m) : null, free: refStats(m).disp })}
+    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? (m.permanencia && m.permanencia.precio ? m.permanencia.precio : planPrice(cur, cont ? m.expiry : today())) : "", carry: oldDue, auto: !!m.autoRenew, perm: m.permanencia || null, hd: m.planName ? hdInfo(m) : null, free: m.permanencia ? 0 : refStats(m).disp })}
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
