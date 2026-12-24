@@ -75,6 +75,7 @@ async function load(silent) {
   if (r.error === "RED") { app.innerHTML = '<div class="cen mu">No se pudo conectar. Revisa tu internet y recarga.</div>'; return; }
   if (r.error) { app.innerHTML = `<div class="cen"><div class="brand">ATHLETIC<b>X</b></div><p class="mu">${esc(ERR[r.error] || "No se pudo abrir.")}</p></div>`; return; }
   try { localStorage.setItem(KP, pin); } catch (e) { }
+  { const bb = await call("portal_beneficios", {}); r.ben = bb && !bb.error ? bb : null; }
   D = r; draw();
   if (!silent && !avShown) { avShown = true; await showAvisos(); }
 }
@@ -122,6 +123,7 @@ function draw() {
         ${m.planName ? `<div class="bar"><i style="width:${Math.round(gone / tot * 100)}%"></i></div><div class="mu">${fmtD(m.start)} → ${fmtD(m.expiry)}</div>` : ""}</div>
       ${sugerenciaHtml(m)}
       ${autoHtml(m)}
+      ${benHtml()}
       <div class="card"><div class="row"><span>Sesiones usadas en tu plan</span><b>${planUsed(m)}</b></div><div class="row"><span>Clases asistidas en total</span><b>${(D.asistencias || []).filter(a => a.estado !== "no_asistio").length}</b></div></div>
       <div class="card"><div class="row"><span>${due > 0 ? "Saldo pendiente" : "Estás al día"}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : "✓"}</b></div>
         ${due > 0 ? `<div class="mu">Plan: ${money(planDue)} · Productos: ${money(prodDue)}</div>` : ""}</div>
@@ -143,6 +145,14 @@ function draw() {
     <p class="mu" style="margin-top:28px;text-align:center">¿Dudas? <a style="color:var(--ac)" target="_blank" rel="noopener" href="${wa("Hola ATHLETICX, soy " + m.nombre + ". Tengo una consulta.")}">Escríbenos por WhatsApp</a></p>`;
 }
 let selDay = "";
+function benHtml() {
+  const B = D.ben; if (!B || B.error) return "";
+  let h = "";
+  if (B.hd && B.hd.activo && B.hd.total > 0) h += `<div class="row" style="border:0;padding:0 0 8px"><span>☀️ Entrena de día y ahorra<small>${B.hd.n} de ${B.hd.total} asistencias de tu plan fueron entre ${B.hd.desde} y ${B.hd.hasta}</small></span><b style="color:var(--ok)">${B.hd.pct}%</b></div><div class="mu" style="margin-bottom:6px">Es tu descuento en la próxima mensualidad (hasta ${B.hd.max}%). Aplica solo al plan.</div>`;
+  else if (B.hd && B.hd.activo) h += `<div class="mu" style="margin-bottom:6px">☀️ Entrena entre ${B.hd.desde} y ${B.hd.hasta} y gana hasta ${B.hd.max}% de descuento en tu próxima mensualidad.</div>`;
+  if (B.ref && B.ref.activo) h += `<div class="row" style="border:0;padding:0"><span>🤝 Tus referidos<small>${B.ref.disp > 0 ? "¡Tienes " + B.ref.disp + " mensualidad gratis! Pídela al renovar." : "Te faltan " + B.ref.faltan + " para una mensualidad gratis"}</small></span><b>${B.ref.efectivos}</b></div><div class="mu">Cada ${B.ref.cada} amigos nuevos que te recomienden y paguen su plan = 1 mensualidad gratis. Que digan tu nombre al inscribirse.</div>`;
+  return h ? `<div class="card">${h}</div>` : "";
+}
 function autoHtml(m) {
   if (!m.autoRenew) return "";
   const perm = !!m.permanencia, ap = m.autoPend;

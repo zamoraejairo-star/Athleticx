@@ -145,3 +145,7 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 -- Migración aplicada: precios_anuales_descuentos_permanencia
 -- _plan_precio (plan.prices por año), _desc_regla (settings/descuentos), portal_autorenovar_cancelar (error PERMANENCIA),
 -- portal_ver/portal_solicitar con descuento portal, auto_renovar con precio de permanencia/año y unidades w/y.
+
+-- Migración aplicada: referidos_horario_diurno
+-- _fid_cfg, _horario_pct, _ref_stats, trigger tg_ref_efectivo (marca refEfectivo al pagar el plan completo), portal_beneficios,
+-- auto_renovar aplica descuento por horario de día solo al precio del plan.

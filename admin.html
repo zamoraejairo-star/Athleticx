@@ -421,6 +421,10 @@ const get = (col, id) => S[col].find(x => x.id === id);
 const planOf = id => get("plans", id);
 const planEnd = (start, p) => p.unit === "m" ? addMonths(start, p.qty) : p.unit === "y" ? addMonths(start, 12 * p.qty) : p.unit === "w" ? addDays(start, 7 * p.qty) : addDays(start, p.qty);
 const planPrice = (p, d) => { if (!p) return 0; const y = String((d || today()).slice(0, 4)), v = p.prices ? p.prices[y] : undefined; return v !== undefined && v !== null && v !== "" ? Number(v) : (p.price || 0); };
+const fid = () => ({ refActivo: true, refCada: 3, hdActivo: true, hdDesde: "09:00", hdHasta: "17:00", hdMax: 20, hdMin: 1, ...(get("settings", "fidelidad") || {}) });
+const refList = m => S.members.filter(x => x.referidoPor === m.id).map(x => ({ m: x, ok: !!x.refEfectivo || !!(x.planName && x.price > 0 && x.paid >= x.price) }));
+const refStats = m => { const f = fid(), L = refList(m), ef = L.filter(x => x.ok).length, cada = Math.max(1, Number(f.refCada) || 3); return { L, ef, pend: L.length - ef, cada, canjes: m.refCanjes || 0, disp: Math.max(0, Math.floor(ef / cada) - (m.refCanjes || 0)), faltan: cada - (ef % cada), activo: f.refActivo !== false }; };
+const hdInfo = m => { const f = fid(); if (!f.hdActivo || !m.start || !m.expiry) return null; const A = S.sessions.filter(c => (c.attendees || []).includes(m.id) && c.date >= m.start && c.date <= m.expiry), t = A.length, n = A.filter(c => c.time >= f.hdDesde && c.time < f.hdHasta).length; if (!t || t < (Number(f.hdMin) || 1)) return { pct: 0, n, t, f }; return { pct: Math.round(Math.min(f.hdMax, f.hdMax * n / t) * 10) / 10, n, t, f }; };
 const descRules = () => ((get("settings", "descuentos") || {}).reglas || []);
 const descFor = (aplica, item, origen, base) => { const t = today(); let best = { monto: 0 }; descRules().forEach(r => { if (r.activo === false || !(Number(r.valor) > 0)) return; if (!["todo", aplica].includes(r.aplica)) return; if (r.item && r.item !== item) return; if (!["ambos", origen].includes(r.origen)) return; if (r.desde && r.desde > t) return; if (r.hasta && r.hasta < t) return; const m = Math.min(base, Math.round(r.tipo === "pct" ? base * Number(r.valor) / 100 : Number(r.valor))); if (m > best.monto) best = { monto: m, nombre: r.nombre }; }); return best; };
 const durText = p => p.qty + ({ m: [" mes", " meses"], y: [" año", " años"], w: [" semana", " semanas"] }[p.unit] || [" día", " días"])[p.qty === 1 ? 0 : 1];
@@ -577,7 +581,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
-  equipo: "owner", avisos: "owner", descuentos: "owner",
+  equipo: "owner", avisos: "owner", descuentos: "owner", fidelidad: "owner",
   paym: "planes",
   "link-sent": "miembros",
   "class-none": "clases",
@@ -773,7 +777,7 @@ function offerWA(mid, text, force) {
 function afterAction(mid, text, msg, doc) { toast(msg || "Guardado"); offerWA.doc = doc || null; offerWA(mid, text); }
 
 /* ---------- bloque de plan reutilizable ---------- */
-function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0, auto = false, perm = null } = {}) {
+function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0, auto = false, perm = null, hd = null, free = 0 } = {}) {
   const opts = S.plans.map(p => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc(p.name)} · ${money(planPrice(p, start))}</option>`).join("");
   return `
   <label class="fld"><span>Plan</span><select id="pPlan"><option value="">Sin plan por ahora</option>${opts}</select></label>
@@ -783,7 +787,7 @@ function planBlock({ planId = "", start = today(), price = "", paid = "", carry 
       <label class="fld"><span>Inicia</span><input type="date" id="pStart" value="${start}"></label>
       <label class="fld"><span>Precio</span><input id="pPrice" inputmode="numeric" value="${price}"></label>
     </div>
-    <label class="fld"><span>Descuento (opcional)</span><input id="pDisc" inputmode="numeric" placeholder="0"></label><p class="hint" id="pDiscN" style="margin-top:-6px"></p>
+    <label class="fld"><span>Descuento (opcional)</span><input id="pDisc" inputmode="numeric" placeholder="0"></label><p class="hint" id="pDiscN" style="margin-top:-6px"></p>${hd ? `<span id="pHdN" data-pct="${hd.pct}" data-txt="${esc(hd.t ? hd.n + " de " + hd.t + " asistencias de su plan actual fueron entre " + hd.f.hdDesde + " y " + hd.f.hdHasta : "")}" hidden></span>` : ""}${free > 0 ? `<label class="opt"><input type="checkbox" id="pFree"><span class="o-l">🎁 Usar <b>mensualidad gratis por referidos</b> (${free} disponible${free === 1 ? "" : "s"}). Solo cubre el plan, no productos ni saldos anteriores.</span></label>` : ""}
     ${carry > 0 ? `<label class="opt"><input type="checkbox" id="pCarry" checked><span class="o-l">Sumar el saldo anterior de ${money(carry)} al nuevo plan</span></label>` : ""}
     <div class="row2">
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="pPaid" inputmode="numeric" placeholder="0" value="${paid}"><button type="button" class="btn sm" id="pAll">Todo</button></div></label>
@@ -804,8 +808,9 @@ function bindPlan(root, carry = 0) {
     prev.innerHTML = `Vence el <b>${fmtD(start.value ? planEnd(start.value, pl) : "")}</b> · Saldo: <b>${money(Math.max(0, pr - pd))}</b>`;
   };
   let pDirty = false, dDirty = false;
-  const autoFill = () => { const pl = planOf(sel.value); if (!pl) return; if (!pDirty) price.value = planPrice(pl, start.value || today()); const dd = descFor("plan", pl.id, "admin", num(price.value)); if (!dDirty) disc.value = dd.monto || ""; const n = q("#pDiscN"); if (n) n.textContent = dd.monto ? "Descuento especial aplicado: " + dd.nombre + " (puedes cambiarlo)." : ""; };
-  sel.addEventListener("change", () => { pDirty = false; autoFill(); calc(); });
+  const autoFill = () => { const pl = planOf(sel.value); if (!pl) return; if (!pDirty) price.value = planPrice(pl, start.value || today()); const dd = descFor("plan", pl.id, "admin", num(price.value)); const hn = q("#pHdN"), hm = hn ? Math.round(num(price.value) * Number(hn.dataset.pct) / 100) : 0, best = hm > dd.monto ? { monto: hm, nombre: "Por entrenar de día: " + hn.dataset.pct + "% (" + hn.dataset.txt + ")" } : dd; if (!dDirty) disc.value = best.monto || ""; const n = q("#pDiscN"); if (n) n.textContent = best.monto ? "Descuento aplicado: " + best.nombre + " (puedes cambiarlo)." : ""; };
+  const fr = q("#pFree"); if (fr) fr.addEventListener("change", () => { if (fr.checked) { disc.value = price.value; dDirty = true; } else { dDirty = false; autoFill(); } calc(); });
+  sel.addEventListener("change", () => { pDirty = false; dDirty = false; if (fr) fr.checked = false; autoFill(); calc(); });
   start.addEventListener("change", () => { autoFill(); calc(); });
   price.addEventListener("input", () => { pDirty = true; }); disc.addEventListener("input", () => { dDirty = true; });
   const pf = q("#pPerm"); if (pf) pf.addEventListener("change", () => { q("#pPermW").hidden = !pf.checked; });
@@ -816,12 +821,13 @@ function bindPlan(root, carry = 0) {
   calc();
   const rd = () => {
     const pl = planOf(sel.value); if (!pl) return { plan: null };
-    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value, auto: !!(q("#pAuto") && q("#pAuto").checked), perm: q("#pPerm") && q("#pPerm").checked ? { hasta: q("#pPermH").value || "", precio: Math.max(0, num(price.value) - dc) } : null };
+    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value, auto: !!(q("#pAuto") && q("#pAuto").checked), free: !!(q("#pFree") && q("#pFree").checked), perm: q("#pPerm") && q("#pPerm").checked ? { hasta: q("#pPermH").value || "", precio: Math.max(0, num(price.value) - dc) } : null };
   };
   rd.fill = () => { pDirty = false; autoFill(); calc(); };
   return rd;
 }
-function applyPlan(m, { plan, start, price, paid, method, disc, auto, perm }) {
+function applyPlan(m, { plan, start, price, paid, method, disc, auto, perm, free }) {
+  if (free) { m.refCanjes = (m.refCanjes || 0) + 1; planLog(m, "Mensualidad gratis canjeada por referidos"); }
   if (auto !== undefined) m.autoRenew = !!auto; delete m.autoPend;
   if (perm !== undefined) { if (perm) m.permanencia = perm; else delete m.permanencia; }
   if (m.planName && m.start) { m.history = m.history || []; m.history.push({ planName: m.planName, start: m.start, expiry: m.expiry, price: m.price || 0, paid: m.paid || 0, sessions: planUsed(m), ...(m.soldOn ? { soldOn: m.soldOn } : {}) }); }
@@ -848,6 +854,7 @@ function sheetMember(id) {
     <label class="fld"><span>Correo electrónico (opcional)</span><input id="fMail" inputmode="email" autocapitalize="off" value="${esc(m ? m.email || "" : "")}"></label>
     <label class="fld"><span>Día de pago (opcional)</span><input id="fDay" inputmode="numeric" maxlength="2" placeholder="Ej: 17" value="${m && payDayOf(m) ? payDayOf(m) : ""}"></label>
     <p class="hint" style="margin-top:-6px">Un número del 1 al 31 que tú defines. Puede repetirse entre miembros y no cambia cuando se renueva el plan.</p>
+    ${!m || !(m.history || []).length && !m.planName ? `<label class="fld"><span>¿Quién lo refirió? ${m ? "(opcional)" : ""}</span><select id="fRef" ${m ? "" : "required"}>${m ? '<option value="">—</option>' : '<option value="">Elegir…</option>'}<option value="__none" ${m && m.refNinguno ? "selected" : ""}>Nadie, llegó solo</option>${S.members.filter(x => (!m || x.id !== m.id) && (x.planName || (x.history || []).length)).sort((a, z) => fullName(a).localeCompare(fullName(z))).map(x => `<option value="${x.id}" ${m && m.referidoPor === x.id ? "selected" : ""}>${esc(fullName(x))}</option>`).join("")}</select></label><p class="hint" style="margin-top:-6px">Cada 3 referidos que paguen su plan, quien los refirió gana 1 mensualidad gratis.</p>` : ""}
     ${m ? `<label class="opt"><input type="checkbox" id="fPromo" ${m.promo ? "checked" : ""}><span class="o-l">Autorizó recibir promociones por WhatsApp</span></label><label class="opt"><input type="checkbox" id="fOpt" ${m.optOut ? "checked" : ""}><span class="o-l">Pidió no recibir mensajes masivos</span></label>` : ""}
     ${m ? `<label class="fld"><span>Nota</span><textarea id="fNote" rows="2">${esc(m.note)}</textarea></label>`
         : `<h3 class="sub">Plan inicial</h3>` + planBlock({ planId: p0 ? p0.id : "", price: p0 ? planPrice(p0) : "" })}
@@ -869,6 +876,7 @@ function sheetMember(id) {
       if (m) {
         m.nombre = nombre; m.apellido = apellido; m.phone = phone; m.note = $("#fNote", b).value.trim();
         if (day) m.payDay = day; else delete m.payDay;
+        { const rf = $("#fRef", b); if (rf) { delete m.referidoPor; delete m.refNinguno; if (rf.value === "__none") m.refNinguno = true; else if (rf.value) m.referidoPor = rf.value; } }
         putX(m);
         if ($("#fPromo", b).checked) m.promo = true; else delete m.promo;
         if ($("#fOpt", b).checked) m.optOut = true; else delete m.optOut;
@@ -878,6 +886,7 @@ function sheetMember(id) {
       if (pv.plan && pv.paid > pv.price) { $("#err", b).textContent = "El pago no puede superar el precio."; return; }
       const nm = { id: uid(), no: nextNo(), nombre, apellido, phone, createdAt: new Date().toISOString(), joined: today(), payments: [], price: 0, paid: 0 };
       if (day) nm.payDay = day;
+      { const rf = $("#fRef", b).value; if (rf === "__none") nm.refNinguno = true; else if (rf) nm.referidoPor = rf; }
       putX(nm);
       if (pv.plan) applyPlan(nm, pv);
       persist("members", nm);
@@ -925,7 +934,7 @@ function sheetRenew(id) {
   openSheet("Plan de " + (m.nombre || "miembro"), `
   <form id="f">
     ${cont ? `<p class="hint">Su plan actual vence el <b>${fmtD(m.expiry)}</b>. Se propone iniciar ese día.</p>` : ""}
-    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? (m.permanencia && m.permanencia.precio ? m.permanencia.precio : planPrice(cur, cont ? m.expiry : today())) : "", carry: oldDue, auto: !!m.autoRenew, perm: m.permanencia || null })}
+    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? (m.permanencia && m.permanencia.precio ? m.permanencia.precio : planPrice(cur, cont ? m.expiry : today())) : "", carry: oldDue, auto: !!m.autoRenew, perm: m.permanencia || null, hd: m.planName ? hdInfo(m) : null, free: refStats(m).disp })}
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
@@ -973,6 +982,25 @@ async function sheetAvisos() {
 }
 const saveRules = l => persist("settings", { id: "descuentos", reglas: l });
 const reglaTxt = r => `${r.tipo === "pct" ? r.valor + "%" : money(Number(r.valor))} en ${r.aplica === "plan" ? (r.item ? "el plan " + ((get("plans", r.item) || {}).name || "") : "todos los planes") : r.aplica === "producto" ? (r.item ? (get("products", r.item) || {}).name || "un producto" : "todos los productos") : "planes y productos"} · ${r.origen === "portal" ? "cuando el usuario lo pide desde su enlace" : r.origen === "admin" ? "cuando tú lo asignas" : "en ambos casos"}${r.desde ? " · desde " + fmtD(r.desde) : ""}${r.hasta ? " · hasta " + fmtD(r.hasta) : ""}`;
+function sheetFidelidad() {
+  const f = fid();
+  openSheet("Referidos y horario de día", `<form id="f">
+    <h3 class="sub">Referidos</h3>
+    <label class="opt"><input type="checkbox" id="fRA" ${f.refActivo !== false ? "checked" : ""}><span class="o-l">Programa de referidos activo</span></label>
+    <label class="fld"><span>Referidos efectivos por cada mensualidad gratis</span><input id="fRC" inputmode="numeric" value="${f.refCada}"></label>
+    <p class="hint">Un referido es <b>efectivo</b> cuando la persona nueva (que nunca había tenido plan) ya pagó completo su plan. Si aún lo debe, no cuenta. Una vez cuenta, sigue contando.</p>
+    <h3 class="sub">Descuento por entrenar de día</h3>
+    <label class="opt"><input type="checkbox" id="fHA" ${f.hdActivo ? "checked" : ""}><span class="o-l">Descuento activo</span></label>
+    <div class="row2"><label class="fld"><span>Desde</span><input type="time" id="fHD" value="${f.hdDesde}"></label><label class="fld"><span>Hasta (sin incluir)</span><input type="time" id="fHH" value="${f.hdHasta}"></label></div>
+    <div class="row2"><label class="fld"><span>Descuento máximo (%)</span><input id="fHM" inputmode="numeric" value="${f.hdMax}"></label><label class="fld"><span>Mínimo de asistencias</span><input id="fHN" inputmode="numeric" value="${f.hdMin}"></label></div>
+    <p class="hint">Se mide con las asistencias de su <b>plan actual</b>: si el 100% fueron en ese horario, tiene el descuento máximo; si fue la mitad, la mitad. Se aplica en la siguiente mensualidad y <b>solo sobre el precio del plan</b>, no sobre productos, batidos ni saldos. Una clase que empieza justo a la hora final no cuenta como dentro del horario.</p>
+    <p class="err" id="err"></p><div class="btns"><button class="btn primary" type="submit">Guardar</button></div></form>`, b => {
+    ["#fRC", "#fHM", "#fHN"].forEach(x => digitsOnly($(x, b)));
+    $("#f", b).onsubmit = e => { e.preventDefault(); const mx = num($("#fHM", b).value), c = num($("#fRC", b).value);
+      if (c < 1 || mx > 100 || $("#fHD", b).value >= $("#fHH", b).value) { $("#err", b).textContent = "Revisa los valores: la hora inicial debe ser antes de la final, el máximo hasta 100 y los referidos al menos 1."; return; }
+      persist("settings", { id: "fidelidad", refActivo: $("#fRA", b).checked, refCada: c, hdActivo: $("#fHA", b).checked, hdDesde: $("#fHD", b).value, hdHasta: $("#fHH", b).value, hdMax: mx, hdMin: Math.max(1, num($("#fHN", b).value)) }); toast("Guardado"); closeSheet(); };
+  });
+}
 function sheetDescuentos() {
   const R = descRules();
   openSheet("Descuentos especiales", `<p class="hint">Define descuentos para planes y productos según <b>quién hace la gestión</b>: el usuario desde su enlace (lo ve con el precio rebajado) o tú al asignarlo (el descuento sale ya puesto y puedes cambiarlo). Si aplican varios, se usa el mayor; no se suman.</p>
@@ -1795,6 +1823,7 @@ function sheetDetail(id, tab, fresh) {
     </div>
     ${m.suspended ? `<div class="banner" style="margin-top:10px">Plan suspendido desde ${fmtD(m.suspended.from)}${m.suspended.note ? ": " + esc(m.suspended.note) : ""}.</div>` : ""}
     ${m.autoPend ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática sin confirmar: se cancela el <b>${fmtD(m.autoPend.until)}</b> si no hay pago ni asistencia.</p>` : m.autoRenew ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática activada${m.permanencia ? " · con cláusula de permanencia" + (m.permanencia.hasta ? " hasta " + fmtD(m.permanencia.hasta) : "") : ""}</p>` : ""}
+    ${(() => { const R = refStats(m), hd = hdInfo(m), by = m.referidoPor ? get("members", m.referidoPor) : null; return `${by ? `<p class="hint" style="margin:8px 0 0">🤝 Lo refirió <b>${esc(fullName(by))}</b>${m.refEfectivo ? " · referido efectivo" : " · aún no cuenta (falta pagar su plan)"}</p>` : ""}${R.activo && R.L.length ? `<p class="hint" style="margin:8px 0 0">🤝 Refirió a ${R.L.map(x => esc(fullName(x.m)) + (x.ok ? " ✓" : " (debe)")).join(", ")}. <b>${R.ef}</b> efectivo${R.ef === 1 ? "" : "s"} · ${R.disp > 0 ? "<b>" + R.disp + " mensualidad" + (R.disp === 1 ? "" : "es") + " gratis disponible" + (R.disp === 1 ? "" : "s") + "</b> (se canjea al renovar)" : "faltan " + R.faltan + " para la siguiente gratis"}.</p>` : ""}${hd && hd.t ? `<p class="hint" style="margin:8px 0 0">☀️ ${hd.n} de ${hd.t} asistencias de su plan fueron entre ${hd.f.hdDesde} y ${hd.f.hdHasta} → <b>${hd.pct}%</b> de descuento en su próxima mensualidad.</p>` : ""}`; })()}
     ${m.planName ? `<button class="link" type="button" data-act="auto-toggle" data-id="${m.id}">${m.autoRenew ? "Desactivar" : "Activar"} renovación automática</button>` : ""}
     ${m.planName ? `<button class="link" type="button" data-act="plan-manage" data-id="${m.id}">Administrar plan (fecha, suspender, eliminar)</button><button class="link" type="button" data-act="rc" data-id="c:${m.id}">Comprobante del plan</button>` : ""}
     ${packsHtml(m)}
@@ -2177,6 +2206,7 @@ function drawCatalog() {
     <label class="card toggle"><span><b>Ofrecer WhatsApp tras cada movimiento</b><br><span class="muted" style="font-size:13px">Abre un mensaje listo en español después de agregar un plan, un pago o una venta.</span></span><input type="checkbox" id="waToggle" ${waOn() ? "checked" : ""}></label>
     <div class="card">${waSelHtml()}</div>
     <div class="card"><label class="fld" style="margin:0"><span>Vista de la aplicación</span><select id="viewSel">${VIEWS.map(([k, l]) => `<option value="${k}" ${viewPref() === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><p class="hint" style="margin:6px 0 0">Automática usa la de computador en pantallas anchas. También puedes cambiarla con el botón de arriba.</p></div>
+    ${showStaff ? `<div class="card"><b>Referidos y horario de día</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Mensualidad gratis por cada ${fid().refCada} referidos efectivos y descuento de hasta ${fid().hdMax}% por entrenar entre ${fid().hdDesde} y ${fid().hdHasta}.</p><button class="btn" type="button" data-act="fidelidad">Configurar</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Descuentos especiales</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Descuentos en planes y productos según quién hace la gestión: el usuario desde su enlace o tú al asignarlo. ${descRules().filter(r => r.activo !== false).length} activos.</p><button class="btn" type="button" data-act="descuentos">Administrar descuentos</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Avisos a usuarios</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Publica avisos que cada usuario ve como ventana emergente al entrar a su enlace (hasta marcarlo como leído). Quedan 30 días en su pestaña Avisos. ${S.avisos.filter(a => !a.oculto).length} publicados.</p><button class="btn" type="button" data-act="avisos">Administrar avisos</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Equipo de asistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Personas que ayudan a registrar asistencia desde su enlace personal (${S.members.filter(m => m.asistente).length ? esc(S.members.filter(m => m.asistente).map(fullName).join(", ")) : "ninguna aún"}).</p><button class="btn" type="button" data-act="equipo">Administrar equipo</button></div>` : ""}
@@ -3725,7 +3755,7 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
-  equipo: () => sheetEquipo(), avisos: () => sheetAvisos(), descuentos: () => sheetDescuentos(),
+  equipo: () => sheetEquipo(), avisos: () => sheetAvisos(), descuentos: () => sheetDescuentos(), fidelidad: () => sheetFidelidad(),
   "auto-toggle": id => { const c = get("members", id); if (!c) return; const o = { ...c }; o.autoRenew = !c.autoRenew; planLog(o, "Renovación automática " + (o.autoRenew ? "activada" : "desactivada")); persist("members", o); toast("Renovación automática " + (o.autoRenew ? "activada" : "desactivada")); sheetDetail(id); },
   paym: () => sheetPayMethods(),
   "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
