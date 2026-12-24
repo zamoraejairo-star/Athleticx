@@ -138,3 +138,6 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 --   avisos en portal_reservar y staff_asistencia (1 por clase / 3 h), portal_reportar_pago (kind 'pago').
 
 -- 2026-12-23: avisos a usuarios — tabla aviso_lecturas + portal_avisos / portal_aviso_leer / avisos_lecturas (migración avisos_usuarios, aplicada vía MCP).
+
+-- 2026-12-24: renovación automática — auto_renovar() (cron diario 05:10 UTC = 00:10 Bogotá) y auto_renovar_ahora() (admin), migración renovacion_automatica aplicada vía MCP.
+--   members.autoRenew (bool), members.autoPend {from, until}; margen de 15 días: se confirma con pago o asistencia, si no se restaura el plan anterior (queda en removedPlans).

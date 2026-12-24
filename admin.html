@@ -596,6 +596,7 @@ async function initMe() {
     const { data: rol } = await window.sb.rpc("mi_rol");
     ME.id = session.user.id; ME.owner = rol === "owner"; ME.canEdit = ME.owner; ME.write = true; ME.known = true;
     try { await window.sb.rpc("generar_clases_admin"); } catch (e2) { }
+    try { await window.sb.rpc("auto_renovar_ahora"); } catch (e2) { }
   } catch (e) { }
   if (ME.known && !can("panel") && tab === "panel" && !location.hash) setTab("miembros"); else render();
 }
@@ -769,7 +770,7 @@ function offerWA(mid, text, force) {
 function afterAction(mid, text, msg, doc) { toast(msg || "Guardado"); offerWA.doc = doc || null; offerWA(mid, text); }
 
 /* ---------- bloque de plan reutilizable ---------- */
-function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0 } = {}) {
+function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0, auto = false } = {}) {
   const opts = S.plans.map(p => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc(p.name)} · ${money(p.price)}</option>`).join("");
   return `
   <label class="fld"><span>Plan</span><select id="pPlan"><option value="">Sin plan por ahora</option>${opts}</select></label>
@@ -785,6 +786,7 @@ function planBlock({ planId = "", start = today(), price = "", paid = "", carry 
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="pPaid" inputmode="numeric" placeholder="0" value="${paid}"><button type="button" class="btn sm" id="pAll">Todo</button></div></label>
       <label class="fld"><span>Medio de pago</span><select id="pMethod">${methodOpts()}</select></label>
     </div>
+    <label class="opt"><input type="checkbox" id="pAuto" ${auto ? "checked" : ""}><span class="o-l">Renovación automática: al terminar se renueva solo, queda <b>sin pagar</b> y se cancela a los 15 días si no hay pago ni asistencia</span></label>
     <p class="hint" id="pPrev"></p>
   </div>`;
 }
@@ -804,10 +806,11 @@ function bindPlan(root, carry = 0) {
   calc();
   return () => {
     const pl = planOf(sel.value); if (!pl) return { plan: null };
-    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value };
+    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value, auto: !!(q("#pAuto") && q("#pAuto").checked) };
   };
 }
-function applyPlan(m, { plan, start, price, paid, method, disc }) {
+function applyPlan(m, { plan, start, price, paid, method, disc, auto }) {
+  if (auto !== undefined) m.autoRenew = !!auto; delete m.autoPend;
   if (m.planName && m.start) { m.history = m.history || []; m.history.push({ planName: m.planName, start: m.start, expiry: m.expiry, price: m.price || 0, paid: m.paid || 0, sessions: planUsed(m), ...(m.soldOn ? { soldOn: m.soldOn } : {}) }); }
   m.planId = plan.id; m.planName = plan.name; m.start = start; m.expiry = planEnd(start, plan); m.soldOn = today();
   m.price = price; m.paid = paid; m.payments = m.payments || []; delete m.suspended;
@@ -909,7 +912,7 @@ function sheetRenew(id) {
   openSheet("Plan de " + (m.nombre || "miembro"), `
   <form id="f">
     ${cont ? `<p class="hint">Su plan actual vence el <b>${fmtD(m.expiry)}</b>. Se propone iniciar ese día.</p>` : ""}
-    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? cur.price : "", carry: oldDue })}
+    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? cur.price : "", carry: oldDue, auto: !!m.autoRenew })}
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
@@ -1732,6 +1735,7 @@ function sheetDetail(id, tab, fresh) {
       ${m.planName ? `<div class="li"><span>Precio / pagado</span><b>${money(m.price)} / ${money(m.paid)}</b></div><div class="li"><span>Debe del plan</span><b style="color:${planDue(m) > 0 ? "var(--bad)" : "var(--ok)"}">${planDue(m) > 0 ? money(planDue(m)) : "Al día"}</b></div>` : ""}
     </div>
     ${m.suspended ? `<div class="banner" style="margin-top:10px">Plan suspendido desde ${fmtD(m.suspended.from)}${m.suspended.note ? ": " + esc(m.suspended.note) : ""}.</div>` : ""}
+    ${m.autoPend ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática sin confirmar: se cancela el <b>${fmtD(m.autoPend.until)}</b> si no hay pago ni asistencia.</p>` : m.autoRenew ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática activada</p>` : ""}
     ${m.planName ? `<button class="link" type="button" data-act="plan-manage" data-id="${m.id}">Administrar plan (fecha, suspender, eliminar)</button><button class="link" type="button" data-act="rc" data-id="c:${m.id}">Comprobante del plan</button>` : ""}
     ${packsHtml(m)}
     <h3 class="sub">Productos</h3>
@@ -2366,6 +2370,7 @@ function pendientes() {
     add(m, "members", id, key, 1, fullName(m) + " asistió sin plan vigente", `${n === 1 ? "1 clase" : n + " clases"} (última: ${fmtD(last)}). Hoy ${whyNoPlan(m)}. Asígnale o renuévale el plan.`, [["Asignar / renovar plan", "renew", id], ["Ver ficha", "detail", id]]);
   });
   S.members.forEach(m => {
+    if (m.autoPend) add(m, "members", m.id, "apend:" + m.id + ":" + m.autoPend.from, 2, fullName(m) + ": renovación automática sin confirmar", `Renovó el ${fmtD(m.autoPend.from)} y quedó sin pagar. Se cancela el ${fmtD(m.autoPend.until)} si no hay pago ni asistencia.`, [["Registrar pago", "paysheet", m.id], ["Enviar mensaje", "wa", m.id], ["Administrar plan", "plan-manage", m.id]], "Cobro");
     if (m.start && m.expiry && m.expiry < m.start) add(m, "members", m.id, "dat:" + m.id + ":" + m.start + m.expiry, 2, fullName(m) + ": fechas del plan incoherentes", `Vence (${fmtD(m.expiry)}) antes de empezar (${fmtD(m.start)}).`, [["Administrar plan", "plan-manage", m.id]]);
     if (m.price > 0 && (m.paid || 0) > m.price) add(m, "members", m.id, "ovp:" + m.id + ":" + m.paid + ":" + m.price, 2, fullName(m) + ": pagó más del valor del plan", `Plan ${money(m.price)} · pagado ${money(m.paid)}. Revisa si hay un pago duplicado.`, [["Ver pagos", "paysheet", m.id]]);
   });
@@ -3277,6 +3282,7 @@ function sheetPlanManage(mid) {
   const used = planUsed(m), locked = false, susp = !!m.suspended, log = (m.planLog || []).slice(-5).reverse();
   openSheet("Administrar plan", `
     <div class="card"><b>${esc(m.planName)}</b><div class="is muted" style="font-size:13px">${fmtD(m.start)} → ${fmtD(m.expiry)} · ${pl(used, "sesión usada", "sesiones usadas")}${susp ? " · <b>Suspendido</b> desde " + fmtD(m.suspended.from) : ""}</div></div>
+    <label class="card toggle"><span><b>Renovación automática</b><br><span class="muted" style="font-size:13px">${m.autoPend ? "Renovado el " + fmtD(m.autoPend.from) + " y sin confirmar: se cancela el <b>" + fmtD(m.autoPend.until) + "</b> si no hay pago ni asistencia." : "Al terminar el plan se renueva solo, queda sin pagar y se cancela a los 15 días si no hay pago ni asistencia."}</span></span><input type="checkbox" id="pmAuto" ${m.autoRenew ? "checked" : ""}></label>
     ${used > 0 ? `<p class="hint" style="margin-top:10px">Este plan tiene ${pl(used, "sesión usada", "sesiones usadas")}. Puedes cambiarlo igual: las asistencias <b>no se borran</b>. Si alguna queda fuera de un plan, te aparece una alerta en el Panel para que la resuelvas.</p>` : ""}
     <div class="btns">
       ${susp ? '<button class="btn primary" type="button" id="pmRe">Reactivar plan</button>' : `<button class="btn" type="button" id="pmStart">Cambiar fecha de inicio</button><button class="btn" type="button" id="pmChg">Cambiar de plan</button><button class="btn" type="button" id="pmSusp" ${locked ? 'aria-disabled="true"' : ""}>Suspender plan</button>`}
@@ -3287,6 +3293,7 @@ function sheetPlanManage(mid) {
     const on = (id, fn, needFree) => { const el = $(id, b); if (el) el.onclick = () => { if (el.getAttribute("aria-disabled") === "true") return; fn(); }; };
     on("#pmStart", () => sheetPlanStart(mid)); on("#pmChg", () => sheetPlanChange(mid)); on("#pmSusp", () => sheetPlanSuspend(mid)); on("#pmRe", () => sheetPlanReactivate(mid));
     on("#pmDel", () => sheetPlanDel(mid));
+    const au = $("#pmAuto", b); if (au) au.onchange = () => { const c = get("members", mid), o = { ...c }; o.autoRenew = au.checked; planLog(o, "Renovación automática " + (au.checked ? "activada" : "desactivada")); persist("members", o); toast("Renovación automática " + (au.checked ? "activada" : "desactivada")); };
   });
 }
 function sheetPlanChange(mid) {
