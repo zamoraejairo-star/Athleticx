@@ -141,3 +141,7 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 
 -- 2026-12-24: renovación automática — auto_renovar() (cron diario 05:10 UTC = 00:10 Bogotá) y auto_renovar_ahora() (admin), migración renovacion_automatica aplicada vía MCP.
 --   members.autoRenew (bool), members.autoPend {from, until}; margen de 15 días: se confirma con pago o asistencia, si no se restaura el plan anterior (queda en removedPlans).
+
+-- Migración aplicada: precios_anuales_descuentos_permanencia
+-- _plan_precio (plan.prices por año), _desc_regla (settings/descuentos), portal_autorenovar_cancelar (error PERMANENCIA),
+-- portal_ver/portal_solicitar con descuento portal, auto_renovar con precio de permanencia/año y unidades w/y.

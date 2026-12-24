@@ -419,8 +419,11 @@ const phoneShow = p => { const d = digits(p); return d.length === 10 ? "+57 " + 
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const get = (col, id) => S[col].find(x => x.id === id);
 const planOf = id => get("plans", id);
-const planEnd = (start, p) => p.unit === "m" ? addMonths(start, p.qty) : addDays(start, p.qty);
-const durText = p => p.qty + (p.unit === "m" ? (p.qty === 1 ? " mes" : " meses") : (p.qty === 1 ? " día" : " días"));
+const planEnd = (start, p) => p.unit === "m" ? addMonths(start, p.qty) : p.unit === "y" ? addMonths(start, 12 * p.qty) : p.unit === "w" ? addDays(start, 7 * p.qty) : addDays(start, p.qty);
+const planPrice = (p, d) => { if (!p) return 0; const y = String((d || today()).slice(0, 4)), v = p.prices ? p.prices[y] : undefined; return v !== undefined && v !== null && v !== "" ? Number(v) : (p.price || 0); };
+const descRules = () => ((get("settings", "descuentos") || {}).reglas || []);
+const descFor = (aplica, item, origen, base) => { const t = today(); let best = { monto: 0 }; descRules().forEach(r => { if (r.activo === false || !(Number(r.valor) > 0)) return; if (!["todo", aplica].includes(r.aplica)) return; if (r.item && r.item !== item) return; if (!["ambos", origen].includes(r.origen)) return; if (r.desde && r.desde > t) return; if (r.hasta && r.hasta < t) return; const m = Math.min(base, Math.round(r.tipo === "pct" ? base * Number(r.valor) / 100 : Number(r.valor))); if (m > best.monto) best = { monto: m, nombre: r.nombre }; }); return best; };
+const durText = p => p.qty + ({ m: [" mes", " meses"], y: [" año", " años"], w: [" semana", " semanas"] }[p.unit] || [" día", " días"])[p.qty === 1 ? 0 : 1];
 const waOn = () => { try { return localStorage.getItem("ax_wa") !== "0"; } catch (e) { return true; } };
 
 /* ---------- reglas de negocio ---------- */
@@ -574,7 +577,7 @@ const PRESETS = {
   lectura: { label: "Solo ver", perms: {} }
 };
 const PERM_OF = {
-  equipo: "owner", avisos: "owner",
+  equipo: "owner", avisos: "owner", descuentos: "owner",
   paym: "planes",
   "link-sent": "miembros",
   "class-none": "clases",
@@ -770,8 +773,8 @@ function offerWA(mid, text, force) {
 function afterAction(mid, text, msg, doc) { toast(msg || "Guardado"); offerWA.doc = doc || null; offerWA(mid, text); }
 
 /* ---------- bloque de plan reutilizable ---------- */
-function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0, auto = false } = {}) {
-  const opts = S.plans.map(p => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc(p.name)} · ${money(p.price)}</option>`).join("");
+function planBlock({ planId = "", start = today(), price = "", paid = "", carry = 0, auto = false, perm = null } = {}) {
+  const opts = S.plans.map(p => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc(p.name)} · ${money(planPrice(p, start))}</option>`).join("");
   return `
   <label class="fld"><span>Plan</span><select id="pPlan"><option value="">Sin plan por ahora</option>${opts}</select></label>
   ${S.plans.length ? "" : '<p class="hint">Todavía no hay planes. Créalos en la pestaña Catálogo.</p>'}
@@ -780,13 +783,15 @@ function planBlock({ planId = "", start = today(), price = "", paid = "", carry 
       <label class="fld"><span>Inicia</span><input type="date" id="pStart" value="${start}"></label>
       <label class="fld"><span>Precio</span><input id="pPrice" inputmode="numeric" value="${price}"></label>
     </div>
-    <label class="fld"><span>Descuento (opcional)</span><input id="pDisc" inputmode="numeric" placeholder="0"></label>
+    <label class="fld"><span>Descuento (opcional)</span><input id="pDisc" inputmode="numeric" placeholder="0"></label><p class="hint" id="pDiscN" style="margin-top:-6px"></p>
     ${carry > 0 ? `<label class="opt"><input type="checkbox" id="pCarry" checked><span class="o-l">Sumar el saldo anterior de ${money(carry)} al nuevo plan</span></label>` : ""}
     <div class="row2">
       <label class="fld"><span>Pagó ahora</span><div class="inl"><input id="pPaid" inputmode="numeric" placeholder="0" value="${paid}"><button type="button" class="btn sm" id="pAll">Todo</button></div></label>
       <label class="fld"><span>Medio de pago</span><select id="pMethod">${methodOpts()}</select></label>
     </div>
     <label class="opt"><input type="checkbox" id="pAuto" ${auto ? "checked" : ""}><span class="o-l">Renovación automática: al terminar se renueva solo, queda <b>sin pagar</b> y se cancela a los 15 días si no hay pago ni asistencia</span></label>
+    <label class="opt"><input type="checkbox" id="pPerm" ${perm ? "checked" : ""}><span class="o-l">Precio especial con <b>cláusula de permanencia</b> (el usuario no podrá cancelar la renovación automática)</span></label>
+    <label class="fld" id="pPermW" ${perm ? "" : "hidden"}><span>Permanencia hasta (opcional)</span><input type="date" id="pPermH" value="${perm && perm.hasta ? perm.hasta : ""}"></label>
     <p class="hint" id="pPrev"></p>
   </div>`;
 }
@@ -798,19 +803,27 @@ function bindPlan(root, carry = 0) {
     const pr = Math.max(0, num(price.value) + (cb && cb.checked ? carry : 0) - num(disc.value)), pd = num(paid.value);
     prev.innerHTML = `Vence el <b>${fmtD(start.value ? planEnd(start.value, pl) : "")}</b> · Saldo: <b>${money(Math.max(0, pr - pd))}</b>`;
   };
-  sel.addEventListener("change", () => { const pl = planOf(sel.value); if (pl) price.value = pl.price; calc(); });
+  let pDirty = false, dDirty = false;
+  const autoFill = () => { const pl = planOf(sel.value); if (!pl) return; if (!pDirty) price.value = planPrice(pl, start.value || today()); const dd = descFor("plan", pl.id, "admin", num(price.value)); if (!dDirty) disc.value = dd.monto || ""; const n = q("#pDiscN"); if (n) n.textContent = dd.monto ? "Descuento especial aplicado: " + dd.nombre + " (puedes cambiarlo)." : ""; };
+  sel.addEventListener("change", () => { pDirty = false; autoFill(); calc(); });
+  start.addEventListener("change", () => { autoFill(); calc(); });
+  price.addEventListener("input", () => { pDirty = true; }); disc.addEventListener("input", () => { dDirty = true; });
+  const pf = q("#pPerm"); if (pf) pf.addEventListener("change", () => { q("#pPermW").hidden = !pf.checked; });
   [start, price, paid, disc].forEach(e => e.addEventListener("input", calc));
   if (cb) cb.addEventListener("change", calc);
   digitsOnly(price); digitsOnly(paid); digitsOnly(disc);
   q("#pAll").onclick = () => { paid.value = Math.max(0, num(price.value) + (cb && cb.checked ? carry : 0) - num(disc.value)); calc(); };
   calc();
-  return () => {
+  const rd = () => {
     const pl = planOf(sel.value); if (!pl) return { plan: null };
-    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value, auto: !!(q("#pAuto") && q("#pAuto").checked) };
+    const gross = num(price.value) + (cb && cb.checked ? carry : 0), dc = Math.min(num(disc.value), gross); return { plan: pl, start: start.value || today(), price: gross - dc, disc: dc, paid: num(paid.value), method: q("#pMethod").value, auto: !!(q("#pAuto") && q("#pAuto").checked), perm: q("#pPerm") && q("#pPerm").checked ? { hasta: q("#pPermH").value || "", precio: Math.max(0, num(price.value) - dc) } : null };
   };
+  rd.fill = () => { pDirty = false; autoFill(); calc(); };
+  return rd;
 }
-function applyPlan(m, { plan, start, price, paid, method, disc, auto }) {
+function applyPlan(m, { plan, start, price, paid, method, disc, auto, perm }) {
   if (auto !== undefined) m.autoRenew = !!auto; delete m.autoPend;
+  if (perm !== undefined) { if (perm) m.permanencia = perm; else delete m.permanencia; }
   if (m.planName && m.start) { m.history = m.history || []; m.history.push({ planName: m.planName, start: m.start, expiry: m.expiry, price: m.price || 0, paid: m.paid || 0, sessions: planUsed(m), ...(m.soldOn ? { soldOn: m.soldOn } : {}) }); }
   m.planId = plan.id; m.planName = plan.name; m.start = start; m.expiry = planEnd(start, plan); m.soldOn = today();
   m.price = price; m.paid = paid; m.payments = m.payments || []; delete m.suspended;
@@ -837,13 +850,13 @@ function sheetMember(id) {
     <p class="hint" style="margin-top:-6px">Un número del 1 al 31 que tú defines. Puede repetirse entre miembros y no cambia cuando se renueva el plan.</p>
     ${m ? `<label class="opt"><input type="checkbox" id="fPromo" ${m.promo ? "checked" : ""}><span class="o-l">Autorizó recibir promociones por WhatsApp</span></label><label class="opt"><input type="checkbox" id="fOpt" ${m.optOut ? "checked" : ""}><span class="o-l">Pidió no recibir mensajes masivos</span></label>` : ""}
     ${m ? `<label class="fld"><span>Nota</span><textarea id="fNote" rows="2">${esc(m.note)}</textarea></label>`
-        : `<h3 class="sub">Plan inicial</h3>` + planBlock({ planId: p0 ? p0.id : "", price: p0 ? p0.price : "" })}
+        : `<h3 class="sub">Plan inicial</h3>` + planBlock({ planId: p0 ? p0.id : "", price: p0 ? planPrice(p0) : "" })}
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">${m ? "Guardar cambios" : "Agregar miembro"}</button></div>
     ${m && can("eliminar") ? '<button type="button" class="link danger" id="fDel">Eliminar miembro</button>' : ""}
   </form>`, b => {
     digitsOnly($("#fP", b)); digitsOnly($("#fDay", b));
-    const read = m ? null : bindPlan(b);
+    const read = m ? null : bindPlan(b); if (read) read.fill();
     $("#f", b).onsubmit = e => {
       e.preventDefault();
       const nombre = $("#fN", b).value.trim(), apellido = $("#fA", b).value.trim(), phone = cleanPhone($("#fP", b).value);
@@ -912,11 +925,11 @@ function sheetRenew(id) {
   openSheet("Plan de " + (m.nombre || "miembro"), `
   <form id="f">
     ${cont ? `<p class="hint">Su plan actual vence el <b>${fmtD(m.expiry)}</b>. Se propone iniciar ese día.</p>` : ""}
-    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? cur.price : "", carry: oldDue, auto: !!m.autoRenew })}
+    ${planBlock({ planId: cur ? cur.id : "", start: cont ? m.expiry : today(), price: cur ? (m.permanencia && m.permanencia.precio ? m.permanencia.precio : planPrice(cur, cont ? m.expiry : today())) : "", carry: oldDue, auto: !!m.autoRenew, perm: m.permanencia || null })}
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar plan</button>${m.planName ? `<button class="link danger" type="button" data-act="plan-del" data-id="${m.id}">Eliminar el plan asignado</button>` : ""}</div>
   </form>`, b => {
-    const read = bindPlan(b, oldDue);
+    const read = bindPlan(b, oldDue); if (!(m.permanencia && m.permanencia.precio)) read.fill();
     $("#f", b).onsubmit = e => {
       e.preventDefault();
       const pv = read();
@@ -956,6 +969,46 @@ async function sheetAvisos() {
     box.innerHTML = L.length ? L.map(a => { const old = Date.now() - new Date(a.createdAt).getTime() > 30 * 864e5; return `<div class="card" data-av="${a.id}"><div class="r1"><b>${esc(a.title)}</b><span class="chip ${old ? "" : "ok"}">${old ? "Ya no se muestra (+30 días)" : "Vigente"}</span></div><div class="r2">${fmtD((a.createdAt || "").slice(0, 10))} · ${avAud(a)}</div><div class="r3" style="white-space:pre-wrap">${esc(a.body)}</div><div class="r2" data-avst>Cargando lecturas…</div><div class="acts"><button class="act" type="button" data-avx="${a.id}">${ico("trash")}Ocultar</button></div></div>`; }).join("") : '<p class="hint">Aún no has publicado avisos.</p>';
     box.addEventListener("click", e => { const x = e.target.closest("[data-avx]"); if (!x) return; const a = get("avisos", x.dataset.avx); if (a) confirmSheet("¿Ocultar este aviso?", "Deja de mostrarse a los usuarios, incluso en su pestaña Avisos. Los datos de quién lo leyó se conservan.", "Sí, ocultar", () => { persist("avisos", { ...a, oculto: true }); toast("Aviso oculto"); sheetAvisos(); }); });
     L.forEach(async a => { const el = $(`[data-av="${a.id}"] [data-avst]`, b); let ids = []; try { const { data, error } = await window.sb.rpc("avisos_lecturas", { p_aviso: a.id }); if (error) throw error; ids = data || []; } catch (er) { if (el) el.textContent = "No se pudo cargar quién lo leyó."; return; } const T = avTargets(a), falta = T.filter(m => !ids.includes(m.id)); if (el) el.innerHTML = `<b>Leído por ${T.length - falta.length} de ${T.length}</b>${falta.length ? " · Faltan: " + esc(falta.slice(0, 12).map(fullName).join(", ")) + (falta.length > 12 ? " y " + (falta.length - 12) + " más" : "") : ""}`; });
+  });
+}
+const saveRules = l => persist("settings", { id: "descuentos", reglas: l });
+const reglaTxt = r => `${r.tipo === "pct" ? r.valor + "%" : money(Number(r.valor))} en ${r.aplica === "plan" ? (r.item ? "el plan " + ((get("plans", r.item) || {}).name || "") : "todos los planes") : r.aplica === "producto" ? (r.item ? (get("products", r.item) || {}).name || "un producto" : "todos los productos") : "planes y productos"} · ${r.origen === "portal" ? "cuando el usuario lo pide desde su enlace" : r.origen === "admin" ? "cuando tú lo asignas" : "en ambos casos"}${r.desde ? " · desde " + fmtD(r.desde) : ""}${r.hasta ? " · hasta " + fmtD(r.hasta) : ""}`;
+function sheetDescuentos() {
+  const R = descRules();
+  openSheet("Descuentos especiales", `<p class="hint">Define descuentos para planes y productos según <b>quién hace la gestión</b>: el usuario desde su enlace (lo ve con el precio rebajado) o tú al asignarlo (el descuento sale ya puesto y puedes cambiarlo). Si aplican varios, se usa el mayor; no se suman.</p>
+    <div class="btns" style="margin-top:0"><button class="btn primary" type="button" id="dNew">Nuevo descuento</button></div>
+    ${R.length ? R.map(r => `<div class="card" data-r="${r.id}"><div class="r1"><b>${esc(r.nombre)}</b><span class="chip ${r.activo === false ? "" : "ok"}">${r.activo === false ? "En pausa" : "Activo"}</span></div><div class="r2">${esc(reglaTxt(r))}</div><div class="acts"><button class="act" type="button" data-dt="${r.id}">${r.activo === false ? "Activar" : "Pausar"}</button><button class="act" type="button" data-de="${r.id}">Editar</button><button class="act" type="button" data-dx="${r.id}">${ico("trash")}Eliminar</button></div></div>`).join("") : '<p class="hint">Aún no hay descuentos.</p>'}`, b => {
+    $("#dNew", b).onclick = () => sheetDescRule();
+    b.addEventListener("click", e => {
+      const t = e.target.closest("[data-dt],[data-de],[data-dx]"); if (!t) return;
+      if (t.dataset.de) return sheetDescRule(t.dataset.de);
+      const id = t.dataset.dt || t.dataset.dx, L = descRules();
+      if (t.dataset.dt) { saveRules(L.map(r => r.id === id ? { ...r, activo: r.activo === false } : r)); toast("Listo"); sheetDescuentos(); }
+      else confirmSheet("¿Eliminar este descuento?", "Deja de aplicarse desde ahora. Lo ya vendido o asignado con este descuento no cambia.", "Sí, eliminar", () => { saveRules(L.filter(r => r.id !== id)); toast("Descuento eliminado"); sheetDescuentos(); });
+    });
+  });
+}
+function sheetDescRule(id) {
+  const r = id ? descRules().find(x => x.id === id) : null, v = r || { aplica: "plan", origen: "portal", tipo: "pct", activo: true };
+  openSheet(r ? "Editar descuento" : "Nuevo descuento", `<form id="f">
+    <label class="fld"><span>Nombre</span><input id="dN" required maxlength="50" placeholder="Ej.: Pide por tu enlace" value="${esc(v.nombre || "")}"></label>
+    <div class="row2"><label class="fld"><span>Aplica a</span><select id="dA"><option value="plan" ${v.aplica === "plan" ? "selected" : ""}>Planes</option><option value="producto" ${v.aplica === "producto" ? "selected" : ""}>Productos</option><option value="todo" ${v.aplica === "todo" ? "selected" : ""}>Planes y productos</option></select></label>
+    <label class="fld"><span>Cuál</span><select id="dI"></select></label></div>
+    <label class="fld"><span>Cuándo se aplica</span><select id="dO"><option value="portal" ${v.origen === "portal" ? "selected" : ""}>Cuando el usuario lo pide desde su enlace</option><option value="admin" ${v.origen === "admin" ? "selected" : ""}>Cuando yo lo asigno</option><option value="ambos" ${v.origen === "ambos" ? "selected" : ""}>En ambos casos</option></select></label>
+    <div class="row2"><label class="fld"><span>Tipo</span><select id="dT"><option value="pct" ${v.tipo === "pct" ? "selected" : ""}>Porcentaje (%)</option><option value="val" ${v.tipo === "val" ? "selected" : ""}>Valor fijo ($)</option></select></label>
+    <label class="fld"><span>Valor</span><input id="dV" inputmode="numeric" required value="${esc(v.valor || "")}"></label></div>
+    <div class="row2"><label class="fld"><span>Desde (opcional)</span><input type="date" id="dD" value="${esc(v.desde || "")}"></label><label class="fld"><span>Hasta (opcional)</span><input type="date" id="dH" value="${esc(v.hasta || "")}"></label></div>
+    <p class="err" id="err"></p><div class="btns"><button class="btn primary" type="submit">Guardar</button></div></form>`, b => {
+    digitsOnly($("#dV", b));
+    const fillI = () => { const a = $("#dA", b).value, sel = $("#dI", b); sel.disabled = a === "todo"; sel.innerHTML = a === "plan" ? '<option value="">Todos los planes</option>' + S.plans.map(p => `<option value="${p.id}" ${v.item === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("") : a === "producto" ? '<option value="">Todos los productos</option>' + S.products.map(p => `<option value="${p.id}" ${v.item === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">Todos</option>'; };
+    $("#dA", b).onchange = fillI; fillI();
+    $("#f", b).onsubmit = e => {
+      e.preventDefault(); const val = num($("#dV", b).value), tipo = $("#dT", b).value;
+      if (!val || (tipo === "pct" && val > 100)) { $("#err", b).textContent = tipo === "pct" ? "El porcentaje debe estar entre 1 y 100." : "Escribe el valor del descuento."; return; }
+      const n = { id: r ? r.id : uid(), nombre: $("#dN", b).value.trim(), aplica: $("#dA", b).value, item: $("#dA", b).value === "todo" ? "" : $("#dI", b).value, origen: $("#dO", b).value, tipo, valor: val, desde: $("#dD", b).value, hasta: $("#dH", b).value, activo: r ? r.activo !== false : true };
+      if (n.desde && n.hasta && n.desde > n.hasta) { $("#err", b).textContent = "La fecha final es anterior a la inicial."; return; }
+      saveRules(r ? descRules().map(x => x.id === r.id ? n : x) : [...descRules(), n]); toast("Descuento guardado"); sheetDescuentos();
+    };
   });
 }
 function sheetEquipo() {
@@ -1230,11 +1283,12 @@ function sheetCart(mid, req) {
   const ms = [...S.members].sort((a, b) => fullName(a).localeCompare(fullName(b), "es"));
   if (!ms.length) { openSheet("Nueva venta", '<p class="hint">Primero agrega un miembro para asignarle la venta.</p><div class="btns"><button class="btn" data-close type="button">Cerrar</button></div>'); return; }
   const p0 = S.products[0];
-  const L = [{ pid: p0 ? p0.id : "__x", name: "", qty: "1", unit: p0 ? String(p0.price) : "", flavor: "" }];
+  const pUnit = p => p ? String(p.price - descFor("producto", p.id, "admin", p.price).monto) : "";
+  const L = [{ pid: p0 ? p0.id : "__x", name: "", qty: "1", unit: pUnit(p0), flavor: "" }];
   let PL = null;
   if (req) {
     L.length = 0;
-    if (req.kind === "plan") { const pl0 = get("plans", req.planId), m0 = get("members", mid); if (pl0) { const cont0 = m0 && m0.expiry && diffDays(m0.expiry, today()) >= 0; PL = { planId: pl0.id, start: cont0 ? m0.expiry : today(), price: String(pl0.price), disc: "" }; } }
+    if (req.kind === "plan") { const pl0 = get("plans", req.planId), m0 = get("members", mid); if (pl0) { const cont0 = m0 && m0.expiry && diffDays(m0.expiry, today()) >= 0; const st0 = cont0 ? m0.expiry : today(), pr0 = req.precioLista || planPrice(pl0, st0); PL = { planId: pl0.id, start: st0, price: String(pr0), disc: String(req.descuento != null ? (req.descuento || "") : (descFor("plan", pl0.id, "admin", pr0).monto || "")) }; } }
     else (req.items || []).forEach(it => L.push({ pid: get("products", it.pid) ? it.pid : "__x", name: it.name, qty: String(it.qty), unit: String(it.unit), flavor: "" }));
   }
   const flavors = [...new Set(S.sales.map(x => x.flavor).filter(Boolean))];
@@ -1338,11 +1392,11 @@ function sheetCart(mid, req) {
     sD.addEventListener("change", calc); $("#cPkOn", b).addEventListener("change", calc);
     paidEl.addEventListener("input", calc);
     $("#cAll", b).onclick = () => { paidEl.value = info().total; calc(); };
-    $("#cAddP", b).onclick = () => { L.push({ pid: p0 ? p0.id : "__x", name: "", qty: "1", unit: p0 ? String(p0.price) : "", flavor: "" }); refresh(); };
+    $("#cAddP", b).onclick = () => { L.push({ pid: p0 ? p0.id : "__x", name: "", qty: "1", unit: pUnit(p0), flavor: "" }); refresh(); };
     $("#cAddPl", b).onclick = () => {
       if (!S.plans.length) { toast("Primero crea un plan en el Catálogo."); return; }
       const m = get("members", sM.value), cont = m && m.expiry && diffDays(m.expiry, today()) >= 0, pl = S.plans.find(q => m && q.id === m.planId) || S.plans[0];
-      PL = { planId: pl.id, start: cont ? m.expiry : today(), price: String(pl.price), disc: "" }; refresh();
+      const st1 = cont ? m.expiry : today(), pr1 = planPrice(pl, st1); PL = { planId: pl.id, start: st1, price: String(pr1), disc: String(descFor("plan", pl.id, "admin", pr1).monto || "") }; refresh();
     };
     $("#cLines", b).addEventListener("input", e => {
       const el = e.target, card = el.closest("[data-i]"); if (!card || !el.dataset.f) return;
@@ -1352,11 +1406,11 @@ function sheetCart(mid, req) {
     });
     $("#cLines", b).addEventListener("change", e => {
       const el = e.target, card = el.closest("[data-i]"); if (!card || el.dataset.f !== "pid") return;
-      const x = L[+card.dataset.i], p = get("products", el.value); x.pid = el.value; if (p) x.unit = String(p.price); else x.unit = ""; if (!redeemable(p)) x.flavor = ""; refresh();
+      const x = L[+card.dataset.i], p = get("products", el.value); x.pid = el.value; if (p) x.unit = pUnit(p); else x.unit = ""; if (!redeemable(p)) x.flavor = ""; refresh();
     });
     $("#cLines", b).addEventListener("click", e => { const r = e.target.closest("[data-rm]"); if (r) { L.splice(+r.dataset.rm, 1); refresh(); } });
     $("#cPlan", b).addEventListener("input", e => { const f = e.target.dataset.pf; if (!f) return; if (f === "price" || f === "disc") { const v = e.target.value.replace(/\D/g, ""); if (v !== e.target.value) e.target.value = v; } PL[f] = e.target.value; calc(); });
-    $("#cPlan", b).addEventListener("change", e => { if (e.target.dataset.pf === "planId") { const pl = planOf(e.target.value); PL.planId = e.target.value; if (pl) PL.price = String(pl.price); refresh(); } });
+    $("#cPlan", b).addEventListener("change", e => { if (e.target.dataset.pf === "planId") { const pl = planOf(e.target.value); PL.planId = e.target.value; if (pl) { PL.price = String(planPrice(pl, PL.start)); PL.disc = String(descFor("plan", pl.id, "admin", num(PL.price)).monto || ""); } refresh(); } });
     $("#cPlan", b).addEventListener("click", e => { if (e.target.closest("[data-rmpl]")) { PL = null; refresh(); } });
     refresh();
     $("#f", b).onsubmit = e => {
@@ -1610,8 +1664,9 @@ function sheetPlan(id) {
     <label class="fld"><span>Nombre</span><input id="pN" required placeholder="Mensual" value="${esc(p ? p.name : "")}"></label>
     <div class="row2">
       <label class="fld"><span>Precio</span><input id="pPr" inputmode="numeric" required value="${p ? p.price : ""}"></label>
-      <label class="fld"><span>Duración</span><div class="inl"><input id="pQ" inputmode="numeric" value="${p ? p.qty : 1}" style="max-width:80px"><select id="pU"><option value="d" ${p && p.unit === "d" ? "selected" : ""}>días</option><option value="m" ${!p || p.unit === "m" ? "selected" : ""}>meses</option></select></div></label>
+      <label class="fld"><span>Duración</span><div class="inl"><input id="pQ" inputmode="numeric" value="${p ? p.qty : 1}" style="max-width:80px"><select id="pU"><option value="d" ${p && p.unit === "d" ? "selected" : ""}>días</option><option value="w" ${p && p.unit === "w" ? "selected" : ""}>semanas</option><option value="m" ${!p || p.unit === "m" ? "selected" : ""}>meses</option><option value="y" ${p && p.unit === "y" ? "selected" : ""}>años</option></select></div></label>
     </div>
+    <h3 class="sub">Precio por año</h3><p class="hint" style="margin-top:0">El precio de arriba es el <b>precio base</b>. Si agregas un año, los planes que <b>inicien</b> ese año usan ese precio, sin crear otro plan.</p><div id="pYears"></div><button class="btn sm" type="button" id="pAddY">+ Agregar precio de un año</button>
     <label class="fld"><span>Sesiones incluidas (opcional)</span><input id="pSes" inputmode="numeric" placeholder="Vacío = sin tope" value="${p && p.sesiones ? p.sesiones : ""}"></label>
     <p class="hint">Si lo llenas, en el portal el usuario solo podrá reservar hasta ese número de sesiones dentro de la vigencia de su plan.</p>
     <label class="card toggle"><span><b>Mostrar en el portal de usuarios</b><br><span class="muted" style="font-size:13px">Así pueden solicitarlo desde su enlace. Apágalo para planes internos, de cortesía o de prueba.</span></span><input type="checkbox" id="pPortal" ${p && p.hidePortal ? "" : "checked"}></label>
@@ -1620,11 +1675,15 @@ function sheetPlan(id) {
     ${p ? '<button type="button" class="link danger" id="pDel">Eliminar plan</button>' : ""}
   </form>`, b => {
     digitsOnly($("#pPr", b)); digitsOnly($("#pQ", b)); digitsOnly($("#pSes", b));
+    const yRow = (y, v) => { const d = document.createElement("div"); d.className = "row2"; d.style.marginTop = "6px"; d.innerHTML = `<label class="fld"><span>Año</span><input data-y inputmode="numeric" maxlength="4" value="${esc(y)}" placeholder="2027"></label><label class="fld"><span>Precio</span><div class="inl"><input data-yp inputmode="numeric" value="${esc(v)}"><button class="btn sm" type="button" data-yx>Quitar</button></div></label>`; $("#pYears", b).appendChild(d); digitsOnly($("[data-y]", d)); digitsOnly($("[data-yp]", d)); };
+    Object.entries((p && p.prices) || {}).sort().forEach(([y, v]) => yRow(y, v));
+    $("#pAddY", b).onclick = () => yRow(String(new Date().getFullYear() + 1), "");
+    $("#pYears", b).addEventListener("click", e => { const x = e.target.closest("[data-yx]"); if (x) x.closest(".row2").remove(); });
     $("#f", b).onsubmit = e => {
       e.preventDefault();
       const name = $("#pN", b).value.trim(), price = num($("#pPr", b).value), qty = num($("#pQ", b).value);
       if (!name || qty < 1) { $("#err", b).textContent = "Escribe nombre y una duración de al menos 1."; return; }
-      { const ses = num($("#pSes", b).value); const np = { ...(p || { id: uid() }), name, price, qty, unit: $("#pU", b).value }; if (ses > 0) np.sesiones = ses; else delete np.sesiones; if ($("#pPortal", b).checked) delete np.hidePortal; else np.hidePortal = true; persist("plans", np); }
+      { const ses = num($("#pSes", b).value); const np = { ...(p || { id: uid() }), name, price, qty, unit: $("#pU", b).value }; { const pr = {}; $("#pYears", b).querySelectorAll(".row2").forEach(r => { const y = $("[data-y]", r).value.trim(), v = $("[data-yp]", r).value.trim(); if (/^20\d\d$/.test(y) && v !== "") pr[y] = num(v); }); if (Object.keys(pr).length) np.prices = pr; else delete np.prices; } if (ses > 0) np.sesiones = ses; else delete np.sesiones; if ($("#pPortal", b).checked) delete np.hidePortal; else np.hidePortal = true; persist("plans", np); }
       closeSheet(); toast("Plan guardado");
     };
     const del = $("#pDel", b);
@@ -1735,7 +1794,8 @@ function sheetDetail(id, tab, fresh) {
       ${m.planName ? `<div class="li"><span>Precio / pagado</span><b>${money(m.price)} / ${money(m.paid)}</b></div><div class="li"><span>Debe del plan</span><b style="color:${planDue(m) > 0 ? "var(--bad)" : "var(--ok)"}">${planDue(m) > 0 ? money(planDue(m)) : "Al día"}</b></div>` : ""}
     </div>
     ${m.suspended ? `<div class="banner" style="margin-top:10px">Plan suspendido desde ${fmtD(m.suspended.from)}${m.suspended.note ? ": " + esc(m.suspended.note) : ""}.</div>` : ""}
-    ${m.autoPend ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática sin confirmar: se cancela el <b>${fmtD(m.autoPend.until)}</b> si no hay pago ni asistencia.</p>` : m.autoRenew ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática activada</p>` : ""}
+    ${m.autoPend ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática sin confirmar: se cancela el <b>${fmtD(m.autoPend.until)}</b> si no hay pago ni asistencia.</p>` : m.autoRenew ? `<p class="hint" style="margin:8px 0 0">🔁 Renovación automática activada${m.permanencia ? " · con cláusula de permanencia" + (m.permanencia.hasta ? " hasta " + fmtD(m.permanencia.hasta) : "") : ""}</p>` : ""}
+    ${m.planName ? `<button class="link" type="button" data-act="auto-toggle" data-id="${m.id}">${m.autoRenew ? "Desactivar" : "Activar"} renovación automática</button>` : ""}
     ${m.planName ? `<button class="link" type="button" data-act="plan-manage" data-id="${m.id}">Administrar plan (fecha, suspender, eliminar)</button><button class="link" type="button" data-act="rc" data-id="c:${m.id}">Comprobante del plan</button>` : ""}
     ${packsHtml(m)}
     <h3 class="sub">Productos</h3>
@@ -1873,7 +1933,7 @@ function loadDemo() {
   const [men, qui, tri] = pl;
   const mk = (nombre, apellido, phone, plan, ageDays, paid, createdAgo) => {
     const start = ago(ageDays), m = { id: uid(), no: 0, nombre, apellido, phone, createdAt: stamp(createdAgo), joined: ago(createdAgo), payments: [], price: 0, paid: 0, demo: true };
-    applyPlan(m, { plan, start, price: plan.price, paid, method: "Efectivo" });
+    applyPlan(m, { plan, start, price: planPrice(plan, start), paid, method: "Efectivo" });
     if (m.payments[0]) m.payments[0].date = start;
     return m;
   };
@@ -2106,7 +2166,7 @@ function drawCatalog() {
     ${!pending.length && !S.staff.length ? '<div class="card muted" style="font-size:14px">Aún no hay staff con acceso.</div>' : ""}`;
   L.innerHTML = `
     <div class="sechead"><h2>Planes</h2><button class="btn sm primary" data-act="new-plan">${ico("plus", 16)} Nuevo plan</button></div>
-    ${S.plans.length ? S.plans.sort((a, z) => a.price - z.price).map(p => `<div class="card item"><div><div class="mname">${esc(p.name)}${p.demo ? '<span class="chip demo">Ejemplo</span>' : ""}</div><div class="is">${money(p.price)} · ${durText(p)} · ${S.members.filter(m => m.planId === p.id && isActive(m)).length} activos</div></div><button class="btn sm" data-act="plan-edit" data-id="${p.id}">Editar</button></div>`).join("") : emptyBlock("Crea tu primer plan", "Nombre, precio y duración. Ejemplo: Mensual, 1 mes.", "")}
+    ${S.plans.length ? S.plans.sort((a, z) => a.price - z.price).map(p => `<div class="card item"><div><div class="mname">${esc(p.name)}${p.demo ? '<span class="chip demo">Ejemplo</span>' : ""}</div><div class="is">${money(planPrice(p))}${Object.keys(p.prices || {}).filter(y => y !== today().slice(0, 4)).sort().map(y => " · " + y + ": " + money(p.prices[y])).join("")} · ${durText(p)} · ${S.members.filter(m => m.planId === p.id && isActive(m)).length} activos</div></div><button class="btn sm" data-act="plan-edit" data-id="${p.id}">Editar</button></div>`).join("") : emptyBlock("Crea tu primer plan", "Nombre, precio y duración. Ejemplo: Mensual, 1 mes.", "")}
     <div class="sechead"><h2>Productos</h2><button class="btn sm primary" data-act="new-prod">${ico("plus", 16)} Nuevo producto</button></div>
     ${S.products.length ? S.products.sort((a, z) => a.name.localeCompare(z.name, "es")).map(p => `<div class="card item"><div><div class="mname">${esc(p.name)}${p.demo ? '<span class="chip demo">Ejemplo</span>' : ""}</div><div class="is">${money(p.price)}${p.track ? ` · <span class="chip ${(p.stock || 0) <= 0 ? "bad" : (p.stock || 0) <= (p.minStock != null ? p.minStock : 3) ? "soon" : "ok"}">Quedan ${p.stock || 0}</span>` : ""}${p.deliver ? ` · <span class="muted">se entrega</span>` : ""}${isPackProd(p) ? ` · <span class="chip ok">Paquete de ${p.pack.units} batidos · ${p.pack.months || 1} mes${(p.pack.months || 1) === 1 ? "" : "es"}</span>` : ""}</div></div><div style="display:flex;gap:6px">${p.track ? `<button class="btn sm" data-act="restock" data-id="${p.id}">+ Reponer</button>` : ""}<button class="btn sm" data-act="prod-edit" data-id="${p.id}">Editar</button></div></div>`).join("") : emptyBlock("Sin productos", "Agrega agua, proteína, camisetas… y véndelos a tus miembros.", "")}
     ${can("catalogo") && !S.products.some(isPackProd) ? `<div class="card"><b>Paquetes de batidos prepagados</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Crea los paquetes de 5 y 10 batidos. Al venderlos, el miembro queda con batidos a favor y el sistema te ofrece descontarlos en cada batido que le vendas.</p><button class="btn primary" type="button" data-act="new-packs">Crear paquetes de 5 y 10</button></div>` : ""}
@@ -2117,6 +2177,7 @@ function drawCatalog() {
     <label class="card toggle"><span><b>Ofrecer WhatsApp tras cada movimiento</b><br><span class="muted" style="font-size:13px">Abre un mensaje listo en español después de agregar un plan, un pago o una venta.</span></span><input type="checkbox" id="waToggle" ${waOn() ? "checked" : ""}></label>
     <div class="card">${waSelHtml()}</div>
     <div class="card"><label class="fld" style="margin:0"><span>Vista de la aplicación</span><select id="viewSel">${VIEWS.map(([k, l]) => `<option value="${k}" ${viewPref() === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><p class="hint" style="margin:6px 0 0">Automática usa la de computador en pantallas anchas. También puedes cambiarla con el botón de arriba.</p></div>
+    ${showStaff ? `<div class="card"><b>Descuentos especiales</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Descuentos en planes y productos según quién hace la gestión: el usuario desde su enlace o tú al asignarlo. ${descRules().filter(r => r.activo !== false).length} activos.</p><button class="btn" type="button" data-act="descuentos">Administrar descuentos</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Avisos a usuarios</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Publica avisos que cada usuario ve como ventana emergente al entrar a su enlace (hasta marcarlo como leído). Quedan 30 días en su pestaña Avisos. ${S.avisos.filter(a => !a.oculto).length} publicados.</p><button class="btn" type="button" data-act="avisos">Administrar avisos</button></div>` : ""}
     ${showStaff ? `<div class="card"><b>Equipo de asistencia</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Personas que ayudan a registrar asistencia desde su enlace personal (${S.members.filter(m => m.asistente).length ? esc(S.members.filter(m => m.asistente).map(fullName).join(", ")) : "ninguna aún"}).</p><button class="btn" type="button" data-act="equipo">Administrar equipo</button></div>` : ""}
     <div class="card"><b>Formas de pago</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Agrega, renombra, ordena o quita las opciones al cobrar (hoy: ${esc(payMethods().join(", "))}). Los pagos ya registrados no cambian.</p><button class="btn" type="button" data-act="paym">Editar formas de pago</button></div>
@@ -3283,6 +3344,8 @@ function sheetPlanManage(mid) {
   openSheet("Administrar plan", `
     <div class="card"><b>${esc(m.planName)}</b><div class="is muted" style="font-size:13px">${fmtD(m.start)} → ${fmtD(m.expiry)} · ${pl(used, "sesión usada", "sesiones usadas")}${susp ? " · <b>Suspendido</b> desde " + fmtD(m.suspended.from) : ""}</div></div>
     <label class="card toggle"><span><b>Renovación automática</b><br><span class="muted" style="font-size:13px">${m.autoPend ? "Renovado el " + fmtD(m.autoPend.from) + " y sin confirmar: se cancela el <b>" + fmtD(m.autoPend.until) + "</b> si no hay pago ni asistencia." : "Al terminar el plan se renueva solo, queda sin pagar y se cancela a los 15 días si no hay pago ni asistencia."}</span></span><input type="checkbox" id="pmAuto" ${m.autoRenew ? "checked" : ""}></label>
+    <div class="card"><label class="opt" style="margin:0"><input type="checkbox" id="pmPerm" ${m.permanencia ? "checked" : ""}><span class="o-l"><b>Precio especial con cláusula de permanencia</b><br><span class="muted" style="font-size:13px">El usuario no puede cancelar la renovación automática desde su enlace mientras dure.</span></span></label>
+      <div id="pmPermF" ${m.permanencia ? "" : "hidden"}><div class="row2"><label class="fld"><span>Precio especial</span><input id="pmPP" inputmode="numeric" value="${m.permanencia && m.permanencia.precio ? m.permanencia.precio : ""}"></label><label class="fld"><span>Hasta (opcional)</span><input type="date" id="pmPH" value="${m.permanencia && m.permanencia.hasta ? m.permanencia.hasta : ""}"></label></div></div></div>
     ${used > 0 ? `<p class="hint" style="margin-top:10px">Este plan tiene ${pl(used, "sesión usada", "sesiones usadas")}. Puedes cambiarlo igual: las asistencias <b>no se borran</b>. Si alguna queda fuera de un plan, te aparece una alerta en el Panel para que la resuelvas.</p>` : ""}
     <div class="btns">
       ${susp ? '<button class="btn primary" type="button" id="pmRe">Reactivar plan</button>' : `<button class="btn" type="button" id="pmStart">Cambiar fecha de inicio</button><button class="btn" type="button" id="pmChg">Cambiar de plan</button><button class="btn" type="button" id="pmSusp" ${locked ? 'aria-disabled="true"' : ""}>Suspender plan</button>`}
@@ -3293,6 +3356,8 @@ function sheetPlanManage(mid) {
     const on = (id, fn, needFree) => { const el = $(id, b); if (el) el.onclick = () => { if (el.getAttribute("aria-disabled") === "true") return; fn(); }; };
     on("#pmStart", () => sheetPlanStart(mid)); on("#pmChg", () => sheetPlanChange(mid)); on("#pmSusp", () => sheetPlanSuspend(mid)); on("#pmRe", () => sheetPlanReactivate(mid));
     on("#pmDel", () => sheetPlanDel(mid));
+    const pm = $("#pmPerm", b), savePerm = () => { const c = get("members", mid), o = { ...c }; $("#pmPermF", b).hidden = !pm.checked; if (pm.checked) { o.permanencia = { hasta: $("#pmPH", b).value || "", precio: num($("#pmPP", b).value) || 0 }; if (!o.permanencia.precio) delete o.permanencia.precio; } else delete o.permanencia; planLog(o, pm.checked ? "Cláusula de permanencia activada" : "Cláusula de permanencia retirada"); persist("members", o); };
+    if (pm) { digitsOnly($("#pmPP", b)); pm.onchange = savePerm; $("#pmPH", b).onchange = () => { if (pm.checked) savePerm(); }; $("#pmPP", b).onchange = () => { if (pm.checked) savePerm(); }; }
     const au = $("#pmAuto", b); if (au) au.onchange = () => { const c = get("members", mid), o = { ...c }; o.autoRenew = au.checked; planLog(o, "Renovación automática " + (au.checked ? "activada" : "desactivada")); persist("members", o); toast("Renovación automática " + (au.checked ? "activada" : "desactivada")); };
   });
 }
@@ -3300,12 +3365,12 @@ function sheetPlanChange(mid) {
   const m = get("members", mid); if (!m || !m.planName) return;
   const cur = planOf(m.planId);
   openSheet("Cambiar de plan", `<form id="f"><p class="hint">Cambia el tipo de plan sin tocar la fecha de inicio (<b>${fmtD(m.start)}</b>). El vencimiento se recalcula con la duración del nuevo plan. Lo ya pagado (${money(m.paid || 0)}) se conserva y las asistencias no se modifican.</p>
-    <label class="fld"><span>Nuevo plan</span><select id="cP">${S.plans.map(q => `<option value="${q.id}" ${cur && q.id === cur.id ? "selected" : ""}>${esc(q.name)} · ${money(q.price)}</option>`).join("")}</select></label>
+    <label class="fld"><span>Nuevo plan</span><select id="cP">${S.plans.map(q => `<option value="${q.id}" ${cur && q.id === cur.id ? "selected" : ""}>${esc(q.name)} · ${money(planPrice(q, m.start))}</option>`).join("")}</select></label>
     <label class="fld"><span>Precio del plan</span><input id="cPr" inputmode="numeric" value="${m.price || 0}"></label><p class="hint" id="cV"></p><p class="err" id="err"></p>
     <div class="btns"><button class="btn primary" type="submit">Guardar</button></div></form>`, b => {
     const sel = $("#cP", b), pr = $("#cPr", b); digitsOnly(pr);
     const pv = () => { const q = planOf(sel.value); $("#cV", b).innerHTML = q ? `Nuevo vencimiento: <b>${fmtD(planEnd(m.start, q))}</b> · Saldo: <b>${money(Math.max(0, num(pr.value) - (m.paid || 0)))}</b>` : ""; };
-    sel.addEventListener("change", () => { const q = planOf(sel.value); if (q) pr.value = q.price; pv(); }); pr.addEventListener("input", pv); pv();
+    sel.addEventListener("change", () => { const q = planOf(sel.value); if (q) pr.value = planPrice(q, m.start); pv(); }); pr.addEventListener("input", pv); pv();
     $("#f", b).onsubmit = e => {
       e.preventDefault(); const c = get("members", mid), q = planOf(sel.value); if (!q) return;
       const o = { ...c }, was = c.planName + " " + fmtD(c.expiry); o.planId = q.id; o.planName = q.name; o.expiry = planEnd(c.start, q); o.price = num(pr.value);
@@ -3660,7 +3725,8 @@ function askDelPay(sp) {
   confirmSheet("¿Eliminar este pago?", `Pago de ${money(p.amount)} del ${fmtD(p.date)} (${esc(p.method || "sin medio")}). El saldo de ese concepto aumentará en ese valor.`, "Sí, eliminar", () => { const err = delPayment(mid, pid); toast(err || "Pago eliminado"); setTimeout(() => sheetPays(mid), 250); });
 }
 const ACT = {
-  equipo: () => sheetEquipo(), avisos: () => sheetAvisos(),
+  equipo: () => sheetEquipo(), avisos: () => sheetAvisos(), descuentos: () => sheetDescuentos(),
+  "auto-toggle": id => { const c = get("members", id); if (!c) return; const o = { ...c }; o.autoRenew = !c.autoRenew; planLog(o, "Renovación automática " + (o.autoRenew ? "activada" : "desactivada")); persist("members", o); toast("Renovación automática " + (o.autoRenew ? "activada" : "desactivada")); sheetDetail(id); },
   paym: () => sheetPayMethods(),
   "link-sent": id => { const m = get("members", id); if (!m) return; const o = { ...m }; if (m.linkSentAt) delete o.linkSentAt; else o.linkSentAt = today(); persist("members", o); toast(o.linkSentAt ? "Marcado: enlace enviado" : "Marcado: enlace pendiente"); if (typeof render === "function") render(); },
   "class-none": id => { const c = get("sessions", id); if (!c) return; const o = { ...c }; if (c.noAttendees) delete o.noAttendees; else o.noAttendees = true; persist("sessions", o); toast(o.noAttendees ? "Marcada: no hubo asistentes" : "Vuelve a pendiente de asistencia"); sheetClassView(id); },
