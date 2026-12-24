@@ -149,3 +149,5 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 -- Migración aplicada: referidos_horario_diurno
 -- _fid_cfg, _horario_pct, _ref_stats, trigger tg_ref_efectivo (marca refEfectivo al pagar el plan completo), portal_beneficios,
 -- auto_renovar aplica descuento por horario de día solo al precio del plan.
+
+-- Migración aplicada: comision_referidos (_com_info, _fid_cfg con comPct/comMeses/comTope, portal_beneficios.com, auto_renovar suma comisión)
