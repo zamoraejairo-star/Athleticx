@@ -88,7 +88,7 @@ async function showAvisos() {
     const a = q[i];
     await new Promise(res => {
       const o = document.createElement("div"); o.className = "avov";
-      o.innerHTML = `<div class="avbox"><div class="n">Aviso ${i + 1} de ${q.length} · ${esc(avFecha(a.fecha))}</div><div class="ti">${esc(a.titulo || "Aviso")}</div><div class="t">${esc(a.texto || "")}</div><button style="width:100%" id="avOk">Entendido</button></div>`;
+      o.innerHTML = `<div class="avbox"><div class="n">Aviso ${i + 1} de ${q.length} · ${esc(avFecha(a.fecha))}</div><div class="ti">${esc(a.titulo || "Aviso")}</div>${avImg(a)}${a.texto ? `<div class="t">${esc(a.texto)}</div>` : ""}<button style="width:100%" id="avOk">Entendido</button></div>`;
       document.body.appendChild(o);
       const b = o.querySelector("#avOk");
       b.onclick = async () => { b.disabled = true; const r = await call("portal_aviso_leer", { p_ids: [a.id] }); if (r.error) { toast("No se pudo guardar. Intenta de nuevo."); b.disabled = false; return; } a.leido = true; o.remove(); res(); };
@@ -96,9 +96,10 @@ async function showAvisos() {
   }
   draw();
 }
+const avImg = a => a.imagen && /^data:image\//.test(a.imagen) ? `<img src="${a.imagen}" alt="" style="width:100%;border-radius:12px;margin:8px 0;display:block">` : "";
 function avisosHtml() {
   const L = (AV || []).slice().sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
-  return `<h2>Avisos</h2><p class="mu">Aquí quedan los avisos de los últimos 30 días.</p>` + (L.length ? L.map(a => `<div class="card"><div class="mu" style="font-size:12px">${esc(avFecha(a.fecha))}</div><b style="font-size:17px">${esc(a.titulo || "Aviso")}</b><div style="white-space:pre-wrap;margin-top:6px;line-height:1.5">${esc(a.texto || "")}</div></div>`).join("") : '<div class="card mu">No tienes avisos de los últimos 30 días.</div>');
+  return `<h2>Avisos</h2><p class="mu">Aquí quedan los avisos de los últimos 30 días.</p>` + (L.length ? L.map(a => `<div class="card"><div class="mu" style="font-size:12px">${esc(avFecha(a.fecha))}</div><b style="font-size:17px">${esc(a.titulo || "Aviso")}</b>${avImg(a)}${a.texto ? `<div style="white-space:pre-wrap;margin-top:6px;line-height:1.5">${esc(a.texto)}</div>` : ""}</div>`).join("") : '<div class="card mu">No tienes avisos de los últimos 30 días.</div>');
 }
 const sdue = s => Math.max(0, (s.total || 0) - (s.paid || 0));
 function stat(m, hoy) {

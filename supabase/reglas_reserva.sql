@@ -151,3 +151,4 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 -- auto_renovar aplica descuento por horario de día solo al precio del plan.
 
 -- Migración aplicada: comision_referidos (_com_info, _fid_cfg con comPct/comMeses/comTope, portal_beneficios.com, auto_renovar suma comisión)
+-- Migración aplicada: avisos_imagen (portal_avisos devuelve 'imagen')
