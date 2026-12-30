@@ -956,7 +956,7 @@ function sheetRenew(id) {
 /* ---------- equipo de asistencia (personas que pueden registrar asistencia desde su enlace) ---------- */
 function setAsistente(id, on) {
   const m = get("members", id); if (!m) return; const o = { ...m };
-  if (on) { o.asistente = true; if (!o.portalToken) o.portalToken = newToken(); } else delete o.asistente;
+  if (on) { o.asistente = true; if (!o.portalToken) o.portalToken = newToken(); } else { delete o.asistente; delete o.cajaPerm; }
   persist("members", o);
 }
 function avAud(a) { return a.audience === "activos" ? "Solo con plan activo" : a.audience === "inactivos" ? "Solo sin plan activo" : "Todos los usuarios"; }
@@ -1060,13 +1060,13 @@ function sheetEquipo() {
     <p class="hint">Si la persona aún no existe, créala y luego búscala aquí para darle el rol. Si no tiene celular registrado, entra sin PIN; si lo tiene, el PIN son los últimos 4 dígitos.</p>`, b => {
     const draw = () => {
       const as = S.members.filter(m => m.asistente).sort((x, z) => fullName(x).localeCompare(fullName(z), "es"));
-      $("#eqList", b).innerHTML = as.length ? as.map(m => `<div class="li"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) : "Sin plan"}${m.no ? " · ID " + m.no : ""}</small></span><span style="display:flex;gap:6px"><button class="btn" type="button" data-act="portal" data-id="${m.id}">Enlace</button><button class="btn danger" type="button" data-eqx="${m.id}">Quitar</button></span></div>`).join("") : '<p class="hint">Nadie todavía.</p>';
+      $("#eqList", b).innerHTML = as.length ? as.map(m => `<div class="li"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) : "Sin plan"}${m.no ? " · ID " + m.no : ""}</small></span><span style="display:flex;gap:6px"><button class="btn ${m.cajaPerm ? "primary" : ""}" type="button" data-eqc="${m.id}">${m.cajaPerm ? "💰 Puede vender y cobrar" : "Permitir vender/cobrar"}</button><button class="btn" type="button" data-act="portal" data-id="${m.id}">Enlace</button><button class="btn danger" type="button" data-eqx="${m.id}">Quitar</button></span></div>`).join("") : '<p class="hint">Nadie todavía.</p>';
       const q = norm($("#eqQ", b).value.trim());
       const res = q ? S.members.filter(m => !m.asistente && (norm(fullName(m)).includes(q) || String(m.no || "") === q)).slice(0, 8) : [];
       $("#eqRes", b).innerHTML = res.map(m => `<div class="li"><span>${esc(fullName(m))}<small>${m.planName ? esc(m.planName) : "Sin plan"}${m.no ? " · ID " + m.no : ""}</small></span><button class="btn primary" type="button" data-eqa="${m.id}">Dar rol</button></div>`).join("");
     };
     draw(); $("#eqQ", b).addEventListener("input", draw);
-    b.addEventListener("click", e => { const a = e.target.closest("[data-eqa]"), x = e.target.closest("[data-eqx]"); if (a) { setAsistente(a.dataset.eqa, true); toast("Rol de asistencia asignado"); draw(); } if (x) { setAsistente(x.dataset.eqx, false); toast("Rol quitado"); draw(); } });
+    b.addEventListener("click", e => { const c = e.target.closest("[data-eqc]"); if (c) { const mm = get("members", c.dataset.eqc); if (mm) { const o = { ...mm }; if (o.cajaPerm) delete o.cajaPerm; else o.cajaPerm = true; persist("members", o); toast(o.cajaPerm ? "Ahora puede registrar ventas y cobros" : "Ya no puede vender ni cobrar"); draw(); } return; } const a = e.target.closest("[data-eqa]"), x = e.target.closest("[data-eqx]"); if (a) { setAsistente(a.dataset.eqa, true); toast("Rol de asistencia asignado"); draw(); } if (x) { setAsistente(x.dataset.eqx, false); toast("Rol quitado"); draw(); } });
   });
 }
 

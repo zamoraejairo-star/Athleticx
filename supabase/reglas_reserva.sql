@@ -152,3 +152,4 @@ grant execute on function public.portal_cancelar(text, text, date, text) to anon
 
 -- Migración aplicada: comision_referidos (_com_info, _fid_cfg con comPct/comMeses/comTope, portal_beneficios.com, auto_renovar suma comisión)
 -- Migración aplicada: avisos_imagen (portal_avisos devuelve 'imagen')
+-- Migración aplicada: staff_caja_ventas_cobros (staff_caja, staff_vender, staff_cobrar, _caja_check, _medios_pago; staff_ver devuelve 'caja'; permiso member.cajaPerm)
